@@ -119,5 +119,7 @@ pub(crate) fn open_ms_login_window(
     .center()
     .focused(true)
     .initialization_script(script.as_str());
+    #[cfg(target_os = "linux")]
+    let builder = builder.background_color(tauri::window::Color(255, 255, 255, 255));
     let _ = builder.build();
 }

@@ -365,9 +365,19 @@ pub(crate) fn is_wayland_session() -> bool {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "linux")]
-    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
-        unsafe {
-            std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    {
+        if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+            unsafe {
+                std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+            }
+        }
+        if std::env::var_os("__NV_DISABLE_EXPLICIT_SYNC").is_none()
+            && is_wayland_session()
+            && std::path::Path::new("/proc/driver/nvidia").exists()
+        {
+            unsafe {
+                std::env::set_var("__NV_DISABLE_EXPLICIT_SYNC", "1");
+            }
         }
     }
 
