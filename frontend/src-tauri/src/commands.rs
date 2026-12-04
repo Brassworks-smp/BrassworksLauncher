@@ -3042,6 +3042,14 @@ pub(crate) struct MenuCommand {
 }
 
 #[tauri::command]
+pub(crate) fn use_pointer_drag() -> bool {
+    let native_forced = std::env::var("BRASSWORKS_NATIVE_DND")
+        .map(|v| matches!(v.trim(), "1" | "true" | "yes"))
+        .unwrap_or(false);
+    crate::is_wayland_session() && !native_forced
+}
+
+#[tauri::command]
 pub(crate) fn set_menu_commands(app: AppHandle, items: Vec<MenuCommand>) -> CmdResult<()> {
     #[cfg(any(target_os = "macos"))]
     {

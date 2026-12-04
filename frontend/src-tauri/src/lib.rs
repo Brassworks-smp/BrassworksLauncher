@@ -347,6 +347,21 @@ fn setup_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+pub(crate) fn is_wayland_session() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        let has_display = std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty());
+        let forced_x11 = std::env::var("GDK_BACKEND")
+            .map(|b| b.trim().to_ascii_lowercase().starts_with("x11"))
+            .unwrap_or(false);
+        has_display && !forced_x11
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(target_os = "linux")]
@@ -627,6 +642,7 @@ pub fn run() {
             commands::uninstall_cli,
             commands::cli_status,
             commands::set_menu_commands,
+            commands::use_pointer_drag,
             commands::resolve_packwiz_share,
         ])
         .build(tauri::generate_context!())
