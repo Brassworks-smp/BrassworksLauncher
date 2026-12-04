@@ -366,17 +366,25 @@ pub(crate) fn is_wayland_session() -> bool {
 pub fn run() {
     #[cfg(target_os = "linux")]
     {
+        let mut injected: Vec<&str> = Vec::new();
         if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
-            unsafe {
-                std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
-            }
+            injected.push("WEBKIT_DISABLE_DMABUF_RENDERER");
         }
         if std::env::var_os("__NV_DISABLE_EXPLICIT_SYNC").is_none()
             && is_wayland_session()
             && std::path::Path::new("/proc/driver/nvidia").exists()
         {
+            injected.push("__NV_DISABLE_EXPLICIT_SYNC");
+        }
+        if !injected.is_empty() {
             unsafe {
-                std::env::set_var("__NV_DISABLE_EXPLICIT_SYNC", "1");
+                for key in &injected {
+                    std::env::set_var(key, "1");
+                }
+                std::env::set_var(
+                    brassworks_core::launch::INJECTED_ENV_VAR,
+                    injected.join(","),
+                );
             }
         }
     }

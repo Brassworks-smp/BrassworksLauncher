@@ -396,6 +396,8 @@ pub fn launch_instance(
             command.env_remove(&key);
         }
     }
+    strip_appimage_env(&mut command);
+    strip_injected_env(&mut command);
                             command.stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     {
@@ -411,6 +413,52 @@ pub fn launch_instance(
 
     handler.stage(LaunchStage::Running, "Minecraft is running");
     Ok(child)
+}
+
+
+fn strip_appimage_env(command: &mut std::process::Command) {
+    #[cfg(target_os = "linux")]
+    {
+        let Some(appdir) = std::env::var_os("APPDIR") else {
+            return;
+        };
+        let appdir = appdir.to_string_lossy().into_owned();
+        if appdir.is_empty() {
+            return;
+        }
+        for (key, value) in std::env::vars_os() {
+            let value = value.to_string_lossy();
+            if !value.contains(&appdir) {
+                continue;
+            }
+            let kept: Vec<&str> = value
+                .split(':')
+                .filter(|p| !p.is_empty() && !p.starts_with(&appdir))
+                .collect();
+            if kept.is_empty() {
+                command.env_remove(&key);
+            } else {
+                command.env(&key, kept.join(":"));
+            }
+        }
+        for key in ["APPDIR", "APPIMAGE", "ARGV0", "OWD"] {
+            command.env_remove(key);
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = command;
+}
+
+pub const INJECTED_ENV_VAR: &str = "BRASSWORKS_INJECTED_ENV";
+
+fn strip_injected_env(command: &mut std::process::Command) {
+    let Some(list) = std::env::var_os(INJECTED_ENV_VAR) else {
+        return;
+    };
+    for key in list.to_string_lossy().split(',').map(str::trim).filter(|k| !k.is_empty()) {
+        command.env_remove(key);
+    }
+    command.env_remove(INJECTED_ENV_VAR);
 }
 
 fn drain_child_output(child: &mut Child, game_dir: &std::path::Path) {
