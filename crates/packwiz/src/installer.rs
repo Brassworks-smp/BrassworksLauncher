@@ -1190,6 +1190,7 @@ mod tests {
             #[test]
     #[ignore = "network: inspects the real BlanketCon 25 unsup pack"]
     fn inspect_unsup_against_real_pack() {
+        let _g = crate::github::test_lock();
         let url = "https://raw.githubusercontent.com/ModFest/blanketcon-25/HEAD/pack/pack.toml";
         let groups = Installer::new().inspect_unsup(url, &|| false).unwrap();
                 assert!(groups.iter().any(|g| g.id == "axiom"));
@@ -1207,6 +1208,7 @@ mod mirror_live_tests {
     #[test]
     #[ignore = "network: downloads the Brassworks pack repository"]
     fn preflight_uses_repo_archive() {
+        let _g = crate::github::test_lock();
         crate::github::reset_for_tests();
         let url = "https://raw.githubusercontent.com/salem-5/Brassworks-SMP-Season-2/master/pack.toml";
         let before = crate::github::remaining();

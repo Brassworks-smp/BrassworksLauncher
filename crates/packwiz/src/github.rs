@@ -152,6 +152,12 @@ pub fn would_exceed(planned: usize) -> bool {
 }
 
 #[cfg(test)]
+pub(crate) fn test_lock() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::new(());
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+#[cfg(test)]
 pub(crate) fn reset_for_tests() {
     if let Ok(mut b) = budget().lock() {
         b.state = State::default();
@@ -175,6 +181,7 @@ mod tests {
 
     #[test]
     fn counts_and_blocks() {
+        let _g = test_lock();
         reset_for_tests();
         let start = remaining();
         record("https://raw.githubusercontent.com/a/b/main/x");

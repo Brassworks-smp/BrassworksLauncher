@@ -386,6 +386,7 @@ mod tests {
             #[test]
     #[ignore = "network: fetches a real unsup.toml from github.com"]
     fn parses_real_blanketcon_pack() {
+        let _g = crate::github::test_lock();
         let url = "https://raw.githubusercontent.com/ModFest/blanketcon-25/HEAD/pack/unsup.toml";
         let text = reqwest::blocking::get(url).unwrap().text().unwrap();
         let unsup: UnsupToml = toml::from_str(&text).unwrap();
