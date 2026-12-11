@@ -16,6 +16,7 @@ pub mod createmod;
 pub mod error;
 pub mod export;
 pub mod featured;
+pub mod appimage;
 pub mod sandbox;
 pub mod forge;
 pub mod global_files;

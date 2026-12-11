@@ -442,6 +442,7 @@ pub fn launch_instance(
     }
     strip_appimage_env(&mut command);
     strip_injected_env(&mut command);
+    crate::appimage::restore_preload(&mut command);
                             command.stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     {
