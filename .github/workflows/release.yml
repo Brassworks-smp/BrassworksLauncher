@@ -91,7 +91,14 @@ jobs:
             libssl-dev \
             libxdo-dev \
             libsoup-3.0-dev \
+            libseccomp-dev \
             xdg-utils
+
+      - name: Install JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable

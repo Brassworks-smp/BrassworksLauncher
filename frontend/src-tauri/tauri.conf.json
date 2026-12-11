@@ -66,6 +66,14 @@
     ],
     "macOS": {
       "entitlements": "Entitlements.plist"
+    },
+    "linux": {
+      "deb": {
+        "depends": ["bubblewrap", "xdg-dbus-proxy"]
+      },
+      "rpm": {
+        "depends": ["bubblewrap", "xdg-dbus-proxy"]
+      }
     }
   },
   "plugins": {
