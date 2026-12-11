@@ -45,7 +45,7 @@ pub use unsup::{FlavorChoice, FlavorGroup, PublicKey};
 use std::collections::HashSet;
 use std::path::PathBuf;
 
-pub use curseforge::{Curseforge, CurseforgeProject};
+pub use curseforge::{class_folder, Curseforge, CurseforgeProject};
 pub use error::{PackwizError, Result};
 pub use installer::{
     local_pack_url, sha1_hex, sha256_hex, sha512_hex, Installer, OptionalMod, PackwizBranch,

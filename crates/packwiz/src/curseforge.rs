@@ -481,6 +481,34 @@ impl Curseforge {
         Ok(out)
     }
 
+    pub fn project_classes(&self, project_ids: &[i64]) -> std::collections::HashMap<i64, u32> {
+        let mut out = std::collections::HashMap::new();
+        let mut missing = Vec::new();
+        for id in project_ids {
+            match self.read_cache::<u32>(&format!("c-{id}")) {
+                Some(c) => {
+                    out.insert(*id, c);
+                }
+                None => missing.push(*id),
+            }
+        }
+        for chunk in missing.chunks(500) {
+            let Ok(body) = self.post_json::<DataWrap<Vec<ApiModClass>>>(
+                &format!("{}/mods", self.api_base()),
+                &serde_json::json!({ "modIds": chunk }),
+            ) else {
+                continue;
+            };
+            for m in body.data {
+                if let Some(c) = m.class_id {
+                    self.write_cache(&format!("c-{}", m.id), &c);
+                    out.insert(m.id, c);
+                }
+            }
+        }
+        out
+    }
+
     pub fn file_changelog(&self, project_id: &str, file_id: &str) -> Option<String> {
         let body: DataWrap<String> = self
             .get(
@@ -500,6 +528,21 @@ impl Curseforge {
 #[derive(Deserialize)]
 struct DataWrap<T> {
     data: T,
+}
+
+#[derive(Deserialize)]
+struct ApiModClass {
+    id: i64,
+    #[serde(rename = "classId", default)]
+    class_id: Option<u32>,
+}
+
+pub fn class_folder(class_id: Option<u32>) -> &'static str {
+    match class_id {
+        Some(12) => "resourcepacks",
+        Some(6552) => "shaderpacks",
+        _ => "mods",
+    }
 }
 
 #[derive(Deserialize)]
