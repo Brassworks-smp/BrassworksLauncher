@@ -6,7 +6,10 @@
     "icon": "/brassworks-logo.png",
     "logo": "",
     "banner": "/brassworks-banner.png",
-    "server": { "name": "Brassworks SMP", "ip": "brassworks.opnsoc.org" },
+    "server": {
+      "name": "Brassworks SMP",
+      "ip": "brassworks.opnsoc.org"
+    },
     "modrinth_server_id": "LNYQ3UL9",
     "news_url": "https://api.opnsoc.org/news/",
     "playercount_url": "https://api.opnsoc.org/playercount",
@@ -16,7 +19,35 @@
     "loader_version": "stable",
     "unsup": false,
     "unsup_public_key": null,
-    "modrinth_ids": ["LNYQ3UL9", "vDKsot3R"],
-    "curseforge_ids": ["883533"]
+    "modrinth_ids": [
+      "LNYQ3UL9",
+      "vDKsot3R"
+    ],
+    "curseforge_ids": [
+      "883533"
+    ]
+  },
+  {
+    "id": "cobblemon-asteria",
+    "name": "Cobblemon Asteria",
+    "pack_url": "https://pack.asteria.network/pack.toml",
+    "icon": "/asteria-logo.png",
+    "logo": null,
+    "banner": null,
+    "server": {
+      "name": "Cobblemon Asteria",
+      "ip": "cobblemon.asteria.network"
+    },
+    "modrinth_server_id": null,
+    "news_url": null,
+    "playercount_url": null,
+    "locked_default": true,
+    "mc_version": "1.21.1",
+    "loader": "neoforge",
+    "loader_version": "21.1.267",
+    "unsup": false,
+    "unsup_public_key": null,
+    "modrinth_ids": [],
+    "curseforge_ids": []
   }
 ]
