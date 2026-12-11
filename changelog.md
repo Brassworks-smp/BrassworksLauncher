@@ -43,3 +43,7 @@
 - Fixed transparent secondary windows on NVIDIA under Wayland (thanks @LIUKRAST).
 - Instance drag and drop now uses pointer events on Wayland, where native drag and drop is unreliable (thanks @LIUKRAST).
 - AppImage and launcher-only environment variables no longer leak into the game process (thanks @LIUKRAST).
+
+## Fixes
+
+- Fixed Quilt instances failing to install on Minecraft 26.x, whose Quilt metadata no longer includes intermediary mappings.
