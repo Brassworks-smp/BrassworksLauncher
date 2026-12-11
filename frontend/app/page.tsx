@@ -305,6 +305,17 @@ export default function Home() {
     return list;
   }, []);
 
+  useEffect(() => {
+    if (!api.isTauri()) return;
+    const off = api.onFeaturedChanged(() => {
+      api.featuredPacks().then(setFeaturedPacks).catch(() => {});
+      refreshInstances().catch(() => {});
+    });
+    return () => {
+      off.then((u) => u());
+    };
+  }, [refreshInstances]);
+
   const selectInstance = useCallback(
     async (id: string) => {
       setSelectedId(id);

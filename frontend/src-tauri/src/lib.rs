@@ -458,6 +458,15 @@ pub fn run() {
 
             setup_tray(app.handle())?;
 
+            let featured_app = app.handle().clone();
+            std::thread::spawn(move || {
+                if brassworks_core::featured::refresh() {
+                    let state = featured_app.state::<AppState>();
+                    let _ = state.launcher.instances().ensure_featured();
+                    let _ = featured_app.emit("featured://changed", ());
+                }
+            });
+
             #[cfg(desktop)]
             {
                 use tauri_plugin_deep_link::DeepLinkExt;
