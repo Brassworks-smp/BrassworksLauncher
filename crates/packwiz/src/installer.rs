@@ -54,6 +54,8 @@ fn deduplicate_plan(plan: Vec<Planned>) -> Vec<Planned> {
 pub struct Installer {
     client: reqwest::blocking::Client,
         concurrency: usize,
+    mirror: std::sync::Mutex<Option<std::sync::Arc<crate::mirror::Mirror>>>,
+    mirror_failed: AtomicBool,
 }
 
 impl Default for Installer {
@@ -72,6 +74,8 @@ impl Installer {
         Self {
             client,
             concurrency: crate::DEFAULT_CONCURRENCY,
+            mirror: std::sync::Mutex::new(None),
+            mirror_failed: AtomicBool::new(false),
         }
     }
 
@@ -93,29 +97,145 @@ impl Installer {
     }
 
 
-    fn get_text(&self, url: &str) -> Result<String> {
-        if let Some(path) = local_path(url) {
-            return std::fs::read_to_string(&path)
-                .map_err(|e| PackwizError::io(path.display().to_string(), e));
-        }
+    fn send(&self, url: &str) -> Result<reqwest::blocking::Response> {
+        crate::github::record(url);
         let resp = self.client.get(url).send().map_err(PackwizError::http)?;
+        crate::github::observe(url, resp.status().as_u16(), resp.headers());
         if !resp.status().is_success() {
             return Err(PackwizError::Http(format!("GET {url} -> {}", resp.status())));
         }
-        resp.text().map_err(PackwizError::http)
+        Ok(resp)
     }
 
-                    fn fetch_metafiles(&self, base: &str, paths: &[String]) -> Result<Vec<MetaFile>> {
+    fn from_mirror(&self, url: &str) -> Option<Vec<u8>> {
+        let mirror = self.mirror.lock().ok()?.clone()?;
+        mirror.read(url)
+    }
+
+    fn ensure_mirror(&self, url: &str, stop: &AtomicBool) -> bool {
+        let Some(archive) = crate::mirror::archive_for(url) else { return false };
+        let Ok(mut slot) = self.mirror.lock() else { return false };
+        if slot.as_ref().is_some_and(|m| m.prefix == archive.raw_prefix) {
+            return true;
+        }
+        if self.mirror_failed.load(Ordering::Relaxed) {
+            return false;
+        }
+        match crate::mirror::Mirror::fetch(&self.client, &archive, stop) {
+            Ok(m) => {
+                *slot = Some(std::sync::Arc::new(m));
+                true
+            }
+            Err(_) => {
+                self.mirror_failed.store(true, Ordering::Relaxed);
+                false
+            }
+        }
+    }
+
+    fn wants_mirror(pack_url: &str, index: &Index, first_install: bool) -> bool {
+        if crate::mirror::archive_for(pack_url).is_none() {
+            return false;
+        }
+        let requests = index.files.len();
+        let github = crate::github::is_github(pack_url);
+        (first_install && requests >= MIRROR_FIRST_INSTALL_MIN)
+            || (github && crate::github::would_exceed(requests))
+            || (!github && requests > MIRROR_UPDATE_MIN)
+    }
+
+    fn plan_mirror(&self, pack_url: &str, index: &Index, first_install: bool) -> bool {
+        Self::wants_mirror(pack_url, index, first_install)
+            && self.ensure_mirror(pack_url, &AtomicBool::new(false))
+    }
+
+    fn load_pack_and_index(&self, pack_url: &str, first_install: bool) -> Result<(Pack, String, Index, MirrorGuard<'_>)> {
+        let guard = MirrorGuard(self);
+        let pack = self.fetch_pack(pack_url)?;
+        let index_url = join_url(&base_url(pack_url), &pack.index.file);
+        let index_text = self.get_text(&index_url)?;
+        let index: Index = toml::from_str(&index_text).map_err(|e| PackwizError::toml("index.toml", e))?;
+        if !self.plan_mirror(pack_url, &index, first_install) {
+            return Ok((pack, index_text, index, guard));
+        }
+        let Ok(pack2) = self.fetch_pack(pack_url) else { return Ok((pack, index_text, index, guard)) };
+        let index_url = join_url(&base_url(pack_url), &pack2.index.file);
+        match self.get_text(&index_url).ok().and_then(|t| toml::from_str::<Index>(&t).ok().map(|i| (t, i))) {
+            Some((text, idx)) => Ok((pack2, text, idx, guard)),
+            None => Ok((pack, index_text, index, guard)),
+        }
+    }
+
+    fn clear_mirror(&self) {
+        if let Ok(mut slot) = self.mirror.lock() {
+            *slot = None;
+        }
+        self.mirror_failed.store(false, Ordering::Relaxed);
+    }
+
+    fn rate_limit_fallback(&self, url: &str, err: &PackwizError, stop: &AtomicBool) -> Option<Vec<u8>> {
+        let limited = matches!(err, PackwizError::Http(m) if m.ends_with("429 Too Many Requests") || m.contains("-> 403"))
+            || (crate::github::is_github(url) && crate::github::is_blocked());
+        if !limited || !self.ensure_mirror(url, stop) {
+            return None;
+        }
+        self.from_mirror(url)
+    }
+
+    fn fetch_bytes(&self, url: &str, stop: &AtomicBool) -> Result<Vec<u8>> {
+        if let Some(path) = local_path(url) {
+            return std::fs::read(&path).map_err(|e| PackwizError::io(path.display().to_string(), e));
+        }
+        if let Some(bytes) = self.from_mirror(url) {
+            return Ok(bytes);
+        }
+        match self.http_bytes(url, stop) {
+            Ok(b) => Ok(b),
+            Err(e) => self.rate_limit_fallback(url, &e, stop).ok_or(e),
+        }
+    }
+
+    fn get_text(&self, url: &str) -> Result<String> {
+        let bytes = self.fetch_bytes(url, &AtomicBool::new(false))?;
+        String::from_utf8(bytes).map_err(|e| PackwizError::Other(format!("{url}: {e}")))
+    }
+
+    fn fetch_verified(&self, url: &str, file: &str, format: &str, hash: &str, stop: &AtomicBool) -> Result<Vec<u8>> {
+        if let Some(bytes) = self.from_mirror(url) {
+            if hash.is_empty() || verify_hash(file, format, hash, &bytes).is_ok() {
+                return Ok(bytes);
+            }
+        }
+        let bytes = match self.http_bytes(url, stop) {
+            Ok(b) => b,
+            Err(e) => self.rate_limit_fallback(url, &e, stop).ok_or(e)?,
+        };
+        if !hash.is_empty() {
+            verify_hash(file, format, hash, &bytes)?;
+        }
+        Ok(bytes)
+    }
+
+    fn fetch_metafiles(&self, base: &str, index: &Index, paths: &[String]) -> Result<Vec<MetaFile>> {
+        let entries: std::collections::HashMap<&str, &crate::IndexFile> =
+            index.files.iter().map(|f| (f.file.as_str(), f)).collect();
         crate::parallel_run(
             paths,
             self.concurrency,
             || false,
-            |path, _stop| {
+            |path, stop| {
                 let url = join_url(base, path);
-                self.get_text(&url).and_then(|t| {
-                    toml::from_str::<MetaFile>(&t)
-                        .map_err(|e| PackwizError::toml(path.clone(), e))
-                })
+                let (hash, format) = entries
+                    .get(path.as_str())
+                    .map(|e| (e.hash.as_str(), e.hash_format.as_deref().unwrap_or(&index.hash_format)))
+                    .unwrap_or(("", ""));
+                let bytes = if let Some(p) = local_path(&url) {
+                    std::fs::read(&p).map_err(|e| PackwizError::io(p.display().to_string(), e))?
+                } else {
+                    self.fetch_verified(&url, path, format, hash, stop)?
+                };
+                let text = String::from_utf8_lossy(&bytes);
+                toml::from_str::<MetaFile>(&text).map_err(|e| PackwizError::toml(path.clone(), e))
             },
             |_, _, _| {},
         )
@@ -124,29 +244,15 @@ impl Installer {
     }
 
     fn get_bytes(&self, url: &str) -> Result<Vec<u8>> {
-        if let Some(path) = local_path(url) {
-            return std::fs::read(&path).map_err(|e| PackwizError::io(path.display().to_string(), e));
-        }
-        let resp = self.client.get(url).send().map_err(PackwizError::http)?;
-        if !resp.status().is_success() {
-            return Err(PackwizError::Http(format!("GET {url} -> {}", resp.status())));
-        }
-        let bytes = resp.bytes().map_err(PackwizError::http)?;
-        Ok(bytes.to_vec())
+        self.fetch_bytes(url, &AtomicBool::new(false))
     }
 
-    fn get_bytes_until(&self, url: &str, stop: &AtomicBool) -> Result<Vec<u8>> {
+    fn http_bytes(&self, url: &str, stop: &AtomicBool) -> Result<Vec<u8>> {
         use std::io::Read;
         if stop.load(Ordering::Relaxed) {
             return Err(PackwizError::Cancelled);
         }
-        if let Some(path) = local_path(url) {
-            return std::fs::read(&path).map_err(|e| PackwizError::io(path.display().to_string(), e));
-        }
-        let mut resp = self.client.get(url).send().map_err(PackwizError::http)?;
-        if !resp.status().is_success() {
-            return Err(PackwizError::Http(format!("GET {url} -> {}", resp.status())));
-        }
+        let mut resp = self.send(url)?;
         let mut buf = Vec::with_capacity(resp.content_length().unwrap_or(0) as usize);
         let mut chunk = [0u8; 65536];
         loop {
@@ -177,10 +283,7 @@ impl Installer {
 
     pub fn find_pack_icon(&self, pack_url: &str) -> Option<String> {
         let url = Self::pack_icon_url(pack_url);
-        let resp = self.client.get(&url).send().ok()?;
-        if !resp.status().is_success() {
-            return None;
-        }
+        let resp = self.send(&url).ok()?;
         let looks_image = resp
             .headers()
             .get(reqwest::header::CONTENT_TYPE)
@@ -198,12 +301,14 @@ impl Installer {
             .ok_or_else(|| PackwizError::Http(format!("not a GitHub repo URL: {repo_url}")))?;
 
         let api = format!("https://api.github.com/repos/{owner}/{repo}/branches?per_page=100");
+        crate::github::record(&api);
         let resp = self
             .client
             .get(&api)
             .header(reqwest::header::ACCEPT, "application/vnd.github+json")
             .send()
             .map_err(PackwizError::http)?;
+        crate::github::observe(&api, resp.status().as_u16(), resp.headers());
         if !resp.status().is_success() {
             return Err(PackwizError::Http(format!(
                 "GitHub branches {api} -> {}",
@@ -231,10 +336,8 @@ impl Installer {
             let pack_url = format!(
                 "https://raw.githubusercontent.com/{owner}/{repo}/{name}/{prefix}pack.toml"
             );
-            if let Ok(resp) = self.client.get(&pack_url).send() {
-                if resp.status().is_success() {
-                    out.push(PackwizBranch { name, pack_url });
-                }
+            if self.send(&pack_url).is_ok() {
+                out.push(PackwizBranch { name, pack_url });
             }
         }
         Ok(out)
@@ -254,14 +357,15 @@ impl Installer {
     ) -> Result<Manifest> {
         let old = Manifest::load(&opts.manifest_path)?;
 
+        let _mirror = MirrorGuard(self);
         emit(progress, SyncStage::Fetching, 0, 0, "Fetching pack.toml");
-        let pack = self.fetch_pack(&opts.pack_url)?;
+        let mut pack = self.fetch_pack(&opts.pack_url)?;
 
         let base = base_url(&opts.pack_url);
         let index_url = join_url(&base, &pack.index.file);
         emit(progress, SyncStage::Fetching, 0, 0, "Fetching index.toml");
         let index_text = self.get_text(&index_url)?;
-        let index_hash = hex_digest("sha256", index_text.as_bytes());
+        let mut index_hash = hex_digest("sha256", index_text.as_bytes());
 
                                                 let selection_matches =
             flavors_match(&opts.flavors, &old.flavors) && optional_matches(&opts.optional, &old.optional);
@@ -276,8 +380,27 @@ impl Installer {
             return Ok(old);
         }
 
-        let index: Index =
+        let mut index: Index =
             toml::from_str(&index_text).map_err(|e| PackwizError::toml("index.toml", e))?;
+
+        let first_install = old.files.is_empty();
+        let mirrored = Self::wants_mirror(&opts.pack_url, &index, first_install) && {
+            emit(progress, SyncStage::Fetching, 0, 0, "Downloading pack repository");
+            self.ensure_mirror(&opts.pack_url, &AtomicBool::new(false))
+        };
+        if mirrored {
+            if let Ok(p) = self.fetch_pack(&opts.pack_url) {
+                if let Some((text, idx)) = self
+                    .get_text(&join_url(&base, &p.index.file))
+                    .ok()
+                    .and_then(|t| toml::from_str::<Index>(&t).ok().map(|i| (t, i)))
+                {
+                    pack = p;
+                    index_hash = hex_digest("sha256", text.as_bytes());
+                    index = idx;
+                }
+            }
+        }
 
                                 let unsup_toml = if opts.unsup {
             if let Some(spec) = opts.public_key.as_deref().filter(|s| !s.trim().is_empty()) {
@@ -321,7 +444,7 @@ impl Installer {
         let mut metas: std::collections::HashMap<String, MetaFile> = metafile_paths
             .iter()
             .cloned()
-            .zip(self.fetch_metafiles(&base, &metafile_paths)?)
+            .zip(self.fetch_metafiles(&base, &index, &metafile_paths)?)
             .collect();
 
                                 let unsup_resolution = if opts.unsup {
@@ -533,12 +656,8 @@ impl Installer {
         pack_url: &str,
         cancel: &dyn Fn() -> bool,
     ) -> Result<Vec<OptionalMod>> {
-        let pack = self.fetch_pack(pack_url)?;
+        let (_pack, _text, index, _mirror) = self.load_pack_and_index(pack_url, true)?;
         let base = base_url(pack_url);
-        let index_url = join_url(&base, &pack.index.file);
-        let index_text = self.get_text(&index_url)?;
-        let index: Index =
-            toml::from_str(&index_text).map_err(|e| PackwizError::toml("index.toml", e))?;
 
         let paths: Vec<String> = index
             .files
@@ -549,7 +668,7 @@ impl Installer {
         if cancel() {
             return Err(PackwizError::Cancelled);
         }
-        let metas = self.fetch_metafiles(&base, &paths)?;
+        let metas = self.fetch_metafiles(&base, &index, &paths)?;
 
         let mut out = Vec::new();
         for (path, meta) in paths.iter().zip(metas) {
@@ -575,12 +694,8 @@ impl Installer {
         pack_url: &str,
         cancel: &dyn Fn() -> bool,
     ) -> Result<Vec<crate::unsup::FlavorGroup>> {
-        let pack = self.fetch_pack(pack_url)?;
+        let (pack, _text, index, _mirror) = self.load_pack_and_index(pack_url, true)?;
         let base = base_url(pack_url);
-        let index_url = join_url(&base, &pack.index.file);
-        let index_text = self.get_text(&index_url)?;
-        let index: Index =
-            toml::from_str(&index_text).map_err(|e| PackwizError::toml("index.toml", e))?;
 
         let unsup_toml = if crate::unsup::detect(&pack).is_some() {
             match self.get_text(&join_url(&base, "unsup.toml")) {
@@ -604,7 +719,7 @@ impl Installer {
         }
         let metafiles: Vec<crate::unsup::MetafileRef> = paths
             .iter()
-            .zip(self.fetch_metafiles(&base, &paths)?)
+            .zip(self.fetch_metafiles(&base, &index, &paths)?)
             .map(|(path, meta)| crate::unsup::MetafileRef::new(path.clone(), &meta))
             .collect();
 
@@ -618,11 +733,16 @@ impl Installer {
             if stop.load(Ordering::Relaxed) {
                 return Err(PackwizError::Cancelled);
             }
-            match self.get_bytes_until(&p.url, stop) {
-                Ok(bytes) => match verify_hash(&p.dest, &p.hash_format, &p.hash, &bytes) {
-                    Ok(()) => return write_file(game_dir, &p.dest, &bytes),
-                    Err(e) => return Err(e),
-                },
+            let fetched = match local_path(&p.url) {
+                Some(path) => std::fs::read(&path).map_err(|e| PackwizError::io(path.display().to_string(), e)),
+                None => self.fetch_verified(&p.url, &p.dest, &p.hash_format, &p.hash, stop),
+            };
+            match fetched {
+                Ok(bytes) => {
+                    verify_hash(&p.dest, &p.hash_format, &p.hash, &bytes)?;
+                    return write_file(game_dir, &p.dest, &bytes);
+                }
+                Err(e @ PackwizError::HashMismatch { .. }) => return Err(e),
                 Err(PackwizError::Cancelled) => return Err(PackwizError::Cancelled),
                 Err(e) => {
                     last = e;
@@ -702,6 +822,17 @@ impl Installer {
     }
 }
 
+
+const MIRROR_FIRST_INSTALL_MIN: usize = 20;
+const MIRROR_UPDATE_MIN: usize = 150;
+
+struct MirrorGuard<'a>(&'a Installer);
+
+impl Drop for MirrorGuard<'_> {
+    fn drop(&mut self) {
+        self.0.clear_mirror();
+    }
+}
 
 fn flavors_match(requested: &std::collections::HashSet<String>, recorded: &[String]) -> bool {
     requested.len() == recorded.len() && recorded.iter().all(|f| requested.contains(f))
@@ -824,7 +955,7 @@ fn local_path(url: &str) -> Option<std::path::PathBuf> {
     }
 }
 
-fn percent_decode(s: &str) -> String {
+pub(crate) fn percent_decode(s: &str) -> String {
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -1066,5 +1197,23 @@ mod tests {
         let axiom = groups.iter().find(|g| g.id == "axiom").unwrap();
         assert!(axiom.choices.iter().any(|c| c.id == "axiom_accept"));
         assert!(!axiom.is_boolean(), "named multi-choice group, not a toggle");
+    }
+}
+
+#[cfg(test)]
+mod mirror_live_tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "network: downloads the Brassworks pack repository"]
+    fn preflight_uses_repo_archive() {
+        crate::github::reset_for_tests();
+        let url = "https://raw.githubusercontent.com/salem-5/Brassworks-SMP-Season-2/master/pack.toml";
+        let before = crate::github::remaining();
+        let start = std::time::Instant::now();
+        let opts = Installer::new().inspect_optional(url, &|| false).unwrap();
+        let used = before - crate::github::remaining();
+        eprintln!("optional={} github_requests={used} took={:?}", opts.len(), start.elapsed());
+        assert!(used <= 4, "used {used} GitHub requests");
     }
 }

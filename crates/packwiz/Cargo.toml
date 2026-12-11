@@ -17,6 +17,8 @@ sha1.workspace = true
 hex.workspace = true
 reqwest = { workspace = true, features = ["blocking", "json"] }
 zip.workspace = true
+flate2.workspace = true
+tar.workspace = true
 ed25519-dalek = "2"
 base64 = "0.22"
 rand = "0.8"

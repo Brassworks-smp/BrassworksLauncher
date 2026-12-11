@@ -32,6 +32,8 @@
 mod curseforge;
 mod error;
 pub mod export;
+pub mod github;
+mod mirror;
 mod installer;
 mod manifest;
 mod model;
