@@ -28,5 +28,6 @@ pub struct Intermediary {
 #[derive(serde::Deserialize, Debug, Clone)]
 pub struct GameLoader {
     pub loader: Loader,
-    pub intermediary: Intermediary,
+    #[serde(default)]
+    pub intermediary: Option<Intermediary>,
 }
