@@ -403,6 +403,7 @@ export interface BlockedMod {
   url: string;
   required: boolean;
   sha1: string | null;
+  folder: string;
 }
 
 export interface Preflight {
@@ -416,7 +417,13 @@ export interface PreflightProgress {
   total: number;
 }
 
-export type ManualMod = [string, string];
+export interface ManualMod {
+  filename: string;
+  folder: string;
+  path: string | null;
+}
+
+export type ManualHit = [string, string];
 
 export interface UpdateInfo {
   available: boolean;

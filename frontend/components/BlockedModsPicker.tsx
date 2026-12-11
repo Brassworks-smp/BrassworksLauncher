@@ -9,6 +9,7 @@ import {
   Loader2,
   Trash2,
   Download,
+  SkipForward,
 } from "lucide-react";
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import * as api from "@/lib/api";
@@ -97,28 +98,35 @@ export function BlockedModsPicker({
   };
 
   const addFileManually = async () => {
-    const picked = await openFileDialog({
-      multiple: false,
-      filters: [{ name: "Mods", extensions: ["jar"] }],
-    });
-    if (typeof picked !== "string") return;
-    const name = baseName(picked);
-    const match = wanted.find((f) => f.toLowerCase() === name.toLowerCase());
-    if (!match) return;
-    const ok = await api
-      .validateManualMod(picked, byName[match]?.sha1 ?? null)
-      .catch(() => false);
-    if (ok) {
-      setRejected(null);
-      setFound((prev) => ({ ...prev, [match]: picked }));
-    } else {
-      setRejected(match);
+    const picked = await openFileDialog({ multiple: true });
+    const paths = Array.isArray(picked) ? picked : typeof picked === "string" ? [picked] : [];
+    if (paths.length === 0) return;
+    let bad: string | null = null;
+    for (const path of paths) {
+      const want = missingRef.current.map((f) => ({
+        filename: f,
+        sha1: byNameRef.current[f]?.sha1 ?? null,
+      }));
+      const match = await api.matchManualMod(path, want).catch(() => null);
+      if (match) {
+        missingRef.current = missingRef.current.filter((f) => f !== match);
+        setFound((prev) => ({ ...prev, [match]: path }));
+      } else {
+        bad = baseName(path);
+      }
     }
+    setRejected(bad);
   };
 
-  const confirm = () => {
-    if (!allFound || busy) return;
-    onConfirm(wanted.map((f) => [f, found[f]] as ManualMod));
+  const confirm = (skipMissing = false) => {
+    if (busy || (!allFound && !skipMissing)) return;
+    onConfirm(
+      blocked.map((b) => ({
+        filename: b.filename,
+        folder: b.folder,
+        path: found[b.filename] ?? null,
+      })),
+    );
   };
 
   return (
@@ -228,6 +236,9 @@ export function BlockedModsPicker({
               <div className="min-w-0 flex-1">
                 <div className="truncate text-gray-200" title={b.name}>
                   {b.name}
+                  {b.folder && b.folder !== "mods" && (
+                    <span className="ml-1.5 text-[11px] text-ink-600">({b.folder})</span>
+                  )}
                 </div>
                 <div className="truncate font-mono text-[11px] text-ink-600" title={b.filename}>
                   {b.filename}
@@ -244,14 +255,26 @@ export function BlockedModsPicker({
         })}
       </ul>
 
-      <button
-        onClick={confirm}
-        disabled={!allFound || busy}
-        className="brass-btn flex shrink-0 items-center justify-center gap-2 rounded-lg bg-brass-500 px-4 py-2.5 text-sm font-semibold text-ink-950 transition hover:bg-brass-400 disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        {busy ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
-        {allFound ? t("blockedMods.continue") : t("blockedMods.waiting")}
-      </button>
+      <div className="flex shrink-0 gap-2">
+        {!allFound && (
+          <button
+            onClick={() => confirm(true)}
+            disabled={busy}
+            title={t("blockedMods.skipHint")}
+            className="flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-edge px-3 py-2.5 text-sm text-ink-600 transition hover:border-brass-600/40 hover:text-brass-300 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <SkipForward size={15} /> {t("blockedMods.skip", { count: missing.length })}
+          </button>
+        )}
+        <button
+          onClick={() => confirm()}
+          disabled={!allFound || busy}
+          className="brass-btn flex flex-1 items-center justify-center gap-2 rounded-lg bg-brass-500 px-4 py-2.5 text-sm font-semibold text-ink-950 transition hover:bg-brass-400 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {busy ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
+          {allFound ? t("blockedMods.continue") : t("blockedMods.waiting")}
+        </button>
+      </div>
     </div>
   );
 }

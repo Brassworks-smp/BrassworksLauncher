@@ -1606,6 +1606,18 @@ pub(crate) async fn validate_manual_mod(
 }
 
 #[tauri::command]
+pub(crate) async fn match_manual_mod(
+    state: State<'_, AppState>,
+    path: String,
+    wanted: Vec<brassworks_core::packs::ManualWant>,
+) -> CmdResult<Option<String>> {
+    let launcher = state.launcher.clone();
+    tauri::async_runtime::spawn_blocking(move || launcher.match_manual_mod(path, wanted))
+        .await
+        .map_err(err)
+}
+
+#[tauri::command]
 pub(crate) fn default_download_dir() -> CmdResult<Option<String>> {
     Ok(brassworks_core::settings::default_download_dir())
 }
@@ -1778,7 +1790,7 @@ pub(crate) fn install_modpack(
     version_id: String,
     name: String,
     optional: Option<Vec<String>>,
-    manual_mods: Option<Vec<(String, String)>>,
+    manual_mods: Option<Vec<brassworks_core::packs::ManualPick>>,
 ) -> CmdResult<()> {
     let launcher = state.launcher.clone();
     let cancel_flag = state.arm_cancel("__install__");
@@ -1840,7 +1852,7 @@ pub(crate) fn install_modpack_file(
     source: String,
     name: String,
     optional: Option<Vec<String>>,
-    manual_mods: Option<Vec<(String, String)>>,
+    manual_mods: Option<Vec<brassworks_core::packs::ManualPick>>,
 ) -> CmdResult<()> {
     let launcher = state.launcher.clone();
     let cancel_flag = state.arm_cancel("__install__");

@@ -34,6 +34,7 @@ pub struct BlockedMod {
     pub url: String,
     pub required: bool,
     pub sha1: Option<String>,
+    pub folder: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -325,33 +326,143 @@ pub struct ManualWant {
     pub sha1: Option<String>,
 }
 
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct ManualPick {
+    pub filename: String,
+    #[serde(default)]
+    pub folder: Option<String>,
+    #[serde(default)]
+    pub path: Option<String>,
+}
+
+pub(crate) fn normalize_filename(name: &str) -> String {
+    let decoded = name.replace("%20", " ").replace("%2B", "+").replace("%2b", "+");
+    let lower = decoded.to_lowercase();
+    let (stem, ext) = match lower.rsplit_once('.') {
+        Some((s, e)) if !s.is_empty() && e.len() <= 8 => (s.to_string(), e.to_string()),
+        _ => (lower.clone(), String::new()),
+    };
+    let stem = strip_copy_suffix(&stem);
+    let keep = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).collect::<String>();
+    format!("{}.{}", keep(stem), keep(&ext))
+}
+
+fn strip_copy_suffix(stem: &str) -> &str {
+    let t = stem.trim_end();
+    if let Some(open) = t.rfind('(') {
+        let inner = &t[open + 1..];
+        if let Some(num) = inner.strip_suffix(')') {
+            if !num.is_empty() && num.chars().all(|c| c.is_ascii_digit()) {
+                return t[..open].trim_end();
+            }
+        }
+    }
+    t
+}
+
+fn cached_sha1(path: &Path, meta: &std::fs::Metadata) -> Option<String> {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    type Key = (std::path::PathBuf, u64, Option<std::time::SystemTime>);
+    static CACHE: OnceLock<Mutex<HashMap<Key, String>>> = OnceLock::new();
+    let key: Key = (path.to_path_buf(), meta.len(), meta.modified().ok());
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some(h) = cache.lock().ok()?.get(&key) {
+        return Some(h.clone());
+    }
+    let hash = sha1_hex(&std::fs::read(path).ok()?);
+    cache.lock().ok()?.insert(key, hash.clone());
+    Some(hash)
+}
+
+const HASH_SCAN_MAX_BYTES: u64 = 512 * 1024 * 1024;
+const HASH_SCAN_MAX_AGE: std::time::Duration = std::time::Duration::from_secs(3 * 24 * 3600);
+
+pub fn match_manual_file<'a>(path: &Path, wanted: &'a [ManualWant]) -> Option<&'a ManualWant> {
+    let name = path.file_name()?.to_string_lossy().to_string();
+    let norm = normalize_filename(&name);
+    if let Some(w) = wanted
+        .iter()
+        .find(|w| normalize_filename(&w.filename) == norm)
+        .filter(|w| validate_manual_file(path, w.sha1.as_deref()))
+    {
+        return Some(w);
+    }
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() == 0 || meta.len() > HASH_SCAN_MAX_BYTES {
+        return None;
+    }
+    let hash = cached_sha1(path, &meta)?;
+    wanted.iter().find(|w| {
+        w.sha1
+            .as_deref()
+            .is_some_and(|h| !h.is_empty() && h.eq_ignore_ascii_case(&hash))
+    })
+}
+
 pub fn scan_manual_mods(
     folders: &[String],
     wanted: &[ManualWant],
 ) -> std::collections::HashMap<String, String> {
     use std::collections::HashMap;
-    let by_name: HashMap<String, &ManualWant> =
-        wanted.iter().map(|w| (w.filename.to_lowercase(), w)).collect();
+    let by_norm: HashMap<String, &ManualWant> = wanted
+        .iter()
+        .map(|w| (normalize_filename(&w.filename), w))
+        .collect();
+    let any_hash = wanted.iter().any(|w| w.sha1.as_deref().is_some_and(|h| !h.is_empty()));
+    let now = std::time::SystemTime::now();
     let mut found: HashMap<String, String> = HashMap::new();
+    let mut leftovers = Vec::new();
     for folder in folders {
-        let entries = match std::fs::read_dir(folder) {
-            Ok(e) => e,
-            Err(_) => continue,
-        };
+        let Ok(entries) = std::fs::read_dir(folder) else { continue };
         for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(meta) = entry.metadata() else { continue };
+            if !meta.is_file() {
+                continue;
+            }
             let name = entry.file_name().to_string_lossy().to_string();
-            if let Some(want) = by_name.get(&name.to_lowercase()) {
-                let path = entry.path();
-                if path.is_file()
-                    && !found.contains_key(&want.filename)
+            if is_partial_download(&name) {
+                continue;
+            }
+            if let Some(want) = by_norm.get(&normalize_filename(&name)) {
+                if !found.contains_key(&want.filename)
                     && validate_manual_file(&path, want.sha1.as_deref())
                 {
                     found.insert(want.filename.clone(), path.to_string_lossy().to_string());
+                    continue;
                 }
+            }
+            let recent = meta
+                .modified()
+                .ok()
+                .and_then(|m| now.duration_since(m).ok())
+                .is_none_or(|age| age <= HASH_SCAN_MAX_AGE);
+            if any_hash && recent && meta.len() > 0 && meta.len() <= HASH_SCAN_MAX_BYTES {
+                leftovers.push((path, meta));
             }
         }
     }
+    for (path, meta) in leftovers {
+        if found.len() == wanted.len() {
+            break;
+        }
+        let Some(hash) = cached_sha1(&path, &meta) else { continue };
+        if let Some(w) = wanted.iter().find(|w| {
+            !found.contains_key(&w.filename)
+                && w.sha1.as_deref().is_some_and(|h| h.eq_ignore_ascii_case(&hash))
+        }) {
+            found.insert(w.filename.clone(), path.to_string_lossy().to_string());
+        }
+    }
     found
+}
+
+fn is_partial_download(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    [".crdownload", ".part", ".partial", ".download", ".tmp"]
+        .iter()
+        .any(|ext| lower.ends_with(ext))
 }
 
 pub fn validate_manual_file(path: &Path, expected_sha1: Option<&str>) -> bool {
@@ -390,17 +501,28 @@ pub(crate) fn check_manual_bytes(
     Ok(())
 }
 
-pub fn place_manual_mods(
-    paths: &Paths,
-    instance_id: &str,
-    mods: &[(String, String)],
-) -> Result<()> {
-    let mods_dir = paths.instance_game_dir(instance_id).join("mods");
-    std::fs::create_dir_all(&mods_dir).map_err(|e| CoreError::io(&mods_dir, e))?;
-    for (filename, src) in mods {
-        let dest = mods_dir.join(filename);
+pub fn place_manual_mods(paths: &Paths, instance_id: &str, picks: &[ManualPick]) -> Result<()> {
+    let game_dir = paths.instance_game_dir(instance_id);
+    let mut skipped = Vec::new();
+    for pick in picks {
+        let Some(filename) = Path::new(&pick.filename).file_name() else { continue };
+        let folder = match pick.folder.as_deref() {
+            Some(f @ ("resourcepacks" | "shaderpacks")) => f,
+            _ => "mods",
+        };
+        let Some(src) = pick.path.as_deref().filter(|p| !p.is_empty()) else {
+            skipped.push(format!("{folder}/{}", filename.to_string_lossy()));
+            continue;
+        };
+        let dir = game_dir.join(folder);
+        std::fs::create_dir_all(&dir).map_err(|e| CoreError::io(&dir, e))?;
+        let dest = dir.join(filename);
         std::fs::copy(src, &dest).map_err(|e| CoreError::io(&dest, e))?;
     }
+    let manifest_path = paths.modpack_manifest(instance_id);
+    let mut manifest = Manifest::load(&manifest_path)?;
+    manifest.skipped = skipped;
+    manifest.save(&manifest_path)?;
     Ok(())
 }
 
@@ -598,6 +720,40 @@ fn cleanup_stale(game_dir: &Path, old: &Manifest, new: &Manifest) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn normalizes_browser_renamed_files() {
+        let want = normalize_filename("Better Leaves 1.21 [v9.2].zip");
+        for got in [
+            "Better Leaves 1.21 [v9.2].zip",
+            "Better+Leaves+1.21+[v9.2].zip",
+            "Better_Leaves_1.21_[v9.2].zip",
+            "Better%20Leaves%201.21%20[v9.2].zip",
+            "better leaves 1.21 [v9.2] (1).zip",
+        ] {
+            assert_eq!(normalize_filename(got), want, "{got}");
+        }
+        assert_ne!(normalize_filename("Better Leaves.jar"), normalize_filename("Better Leaves.zip"));
+    }
+
+    #[test]
+    fn matches_manual_file_by_hash_when_name_differs() {
+        let dir = std::env::temp_dir().join(format!("bw-manual-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("totally different name.txt");
+        std::fs::write(&path, b"shader options").unwrap();
+        let wanted = vec![ManualWant {
+            filename: "Complementary Shaders.txt".into(),
+            sha1: Some(sha1_hex(b"shader options")),
+        }];
+        assert_eq!(
+            match_manual_file(&path, &wanted).map(|w| w.filename.as_str()),
+            Some("Complementary Shaders.txt")
+        );
+        let found = scan_manual_mods(&[dir.to_string_lossy().to_string()], &wanted);
+        assert_eq!(found.len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn rejects_empty_manual_download() {

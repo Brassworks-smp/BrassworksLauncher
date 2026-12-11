@@ -1090,12 +1090,12 @@
   "blockedMods": {
     "title": "Manual downloads required",
     "subtitle": "{title} · {count} file(s) to download by hand",
-    "explain": "{count} mod(s) in this pack have third-party downloads disabled by their authors, so the launcher can't fetch them automatically. Download each one from CurseForge into a watched folder below, and the install will continue once they all arrive.",
+    "explain": "{count} file(s) in this pack have third-party downloads disabled by their authors, so the launcher can't fetch them automatically. Download each one from CurseForge into a watched folder below, and the install will continue once they all arrive.",
     "checking": "Checking for blocked downloads…",
     "watchFolders": "Watched folders",
     "addFolder": "Add folder",
     "addFile": "Add file",
-    "noFolders": "No folders watched. Add one, or add jars individually.",
+    "noFolders": "No folders watched. Add one, or add files individually.",
     "removeFolder": "Stop watching",
     "filesNeeded": "Files needed",
     "openAll": "Open all on CurseForge",
@@ -1103,7 +1103,9 @@
     "allReady": "All files ready. You can continue.",
     "waiting": "Waiting for the remaining downloads…",
     "continue": "Continue install",
-    "invalidFile": "{name} looks empty or corrupt. Please download it again."
+    "invalidFile": "{name} doesn't match any missing file, or it looks empty or corrupt.",
+    "skip": "Skip {count} missing",
+    "skipHint": "Install without the missing files. Add them later and update the instance to pick them up."
   },
   "preflight": {
     "preparing": "Preparing…",

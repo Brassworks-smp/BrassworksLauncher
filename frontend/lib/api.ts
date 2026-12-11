@@ -10,6 +10,7 @@ import type {
   AuthEvent,
   ContentVersion,
   FlavorGroup,
+  ManualHit,
   ManualMod,
   OptionalComponent,
   Preflight,
@@ -724,7 +725,12 @@ export const onPreflightProgress = (
 export const scanManualMods = (
   folders: string[],
   wanted: { filename: string; sha1: string | null }[],
-): Promise<ManualMod[]> => invoke("scan_manual_mods", { folders, wanted });
+): Promise<ManualHit[]> => invoke("scan_manual_mods", { folders, wanted });
+
+export const matchManualMod = (
+  path: string,
+  wanted: { filename: string; sha1: string | null }[],
+): Promise<string | null> => invoke("match_manual_mod", { path, wanted });
 
 export const validateManualMod = (
   path: string,

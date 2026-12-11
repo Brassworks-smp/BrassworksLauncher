@@ -1420,6 +1420,10 @@ impl Launcher {
         packs::validate_manual_file(std::path::Path::new(&path), sha1.as_deref())
     }
 
+    pub fn match_manual_mod(&self, path: String, wanted: Vec<packs::ManualWant>) -> Option<String> {
+        packs::match_manual_file(std::path::Path::new(&path), &wanted).map(|w| w.filename.clone())
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn install_modpack(
         &self,
@@ -1428,7 +1432,7 @@ impl Launcher {
         version_id: &str,
         name: &str,
         optional: Vec<String>,
-        manual_mods: Vec<(String, String)>,
+        manual_mods: Vec<packs::ManualPick>,
         cancel: &dyn Fn() -> bool,
         on_created: &mut dyn FnMut(&Instance),
         progress: &mut dyn FnMut(SyncProgress),
@@ -1504,7 +1508,7 @@ impl Launcher {
         source: &str,
         name: &str,
         optional: Vec<String>,
-        manual_mods: Vec<(String, String)>,
+        manual_mods: Vec<packs::ManualPick>,
         cancel: &dyn Fn() -> bool,
         on_created: &mut dyn FnMut(&Instance),
         progress: &mut dyn FnMut(SyncProgress),
@@ -1528,7 +1532,7 @@ impl Launcher {
         source: &str,
         name: &str,
         optional: Vec<String>,
-        manual_mods: Vec<(String, String)>,
+        manual_mods: Vec<packs::ManualPick>,
         cancel: &dyn Fn() -> bool,
         on_created: &mut dyn FnMut(&Instance),
         progress: &mut dyn FnMut(SyncProgress),

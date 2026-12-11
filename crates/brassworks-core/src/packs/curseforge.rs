@@ -1,6 +1,7 @@
 use packwiz::{sha512_hex, Curseforge, FileRecord, Manifest, Modrinth};
 use serde::Deserialize;
 
+use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 
 use super::{
@@ -10,6 +11,7 @@ use super::{
 };
 
 enum CfOutcome {
+    Skipped,
     Installed { rel: String, hash: String },
     Failed { id: String, reason: String },
 }
@@ -118,11 +120,18 @@ pub fn blocked_bytes(bytes: Vec<u8>, cf: &Curseforge) -> Result<Vec<BlockedMod>>
     let by_id: std::collections::HashMap<String, &packwiz::ResolvedVersion> =
         resolved.iter().map(|rv| (rv.version_id.clone(), rv)).collect();
 
+    let blocked_projects: Vec<i64> = wanted
+        .iter()
+        .filter(|f| by_id.get(&f.file_id.to_string()).is_some_and(|rv| rv.manual_only))
+        .map(|f| f.project_id)
+        .collect();
+    let classes = cf.project_classes(&blocked_projects);
     let mut out = Vec::new();
     for f in wanted {
         if let Some(rv) = by_id.get(&f.file_id.to_string()) {
             if rv.manual_only {
-                out.push(blocked_from(cf, f.project_id, f.file_id, f.required, rv));
+                let folder = packwiz::class_folder(classes.get(&f.project_id).copied());
+                out.push(blocked_from(cf, f.project_id, f.file_id, f.required, rv, folder));
             }
         }
     }
@@ -135,6 +144,7 @@ fn blocked_from(
     file_id: i64,
     required: bool,
     rv: &packwiz::ResolvedVersion,
+    folder: &str,
 ) -> BlockedMod {
     let project = cf.project(&project_id.to_string());
     let name = project
@@ -158,6 +168,7 @@ fn blocked_from(
         url,
         required,
         sha1: rv.sha1.clone(),
+        folder: folder.to_string(),
     }
 }
 
@@ -253,6 +264,10 @@ pub fn install_bytes(
         }
         todo.push(f);
     }
+    let project_ids: Vec<i64> = todo.iter().map(|f| f.project_id).collect();
+    let classes = cf.project_classes(&project_ids);
+    manifest.skipped = old.skipped.clone();
+    let skipped: HashSet<String> = manifest.skipped.iter().cloned().collect();
 
     let outcomes = packwiz::parallel_run(
         &todo,
@@ -279,7 +294,8 @@ pub fn install_bytes(
                 }
                 Err(e) => return CfOutcome::Failed { id, reason: e.to_string() },
             };
-            let rel = format!("mods/{}", resolved.filename);
+            let folder = packwiz::class_folder(classes.get(&f.project_id).copied());
+            let rel = format!("{folder}/{}", resolved.filename);
             let prev_hash = old.files.get(&rel).map(|r| r.hash.clone());
             if already_current(&game_dir, &rel, prev_hash.as_deref()) {
                 return CfOutcome::Installed {
@@ -300,6 +316,7 @@ pub fn install_bytes(
                             CfOutcome::Failed { id: rel, reason }
                         }
                     },
+                    Err(_) if skipped.contains(&rel) => CfOutcome::Skipped,
                     Err(_) => CfOutcome::Failed {
                         id: rel,
                         reason: "manual download required (author disabled third-party downloads)"
@@ -358,6 +375,7 @@ pub fn install_bytes(
                     Some((f.project_id, f.file_id)),
                 );
             }
+            CfOutcome::Skipped => {}
             CfOutcome::Failed { id, reason } => {
                 failed.push(id.clone());
                 failures.push(packwiz::FileFailure { path: id, reason });
