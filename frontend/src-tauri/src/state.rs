@@ -1,5 +1,4 @@
 use std::collections::{HashMap, HashSet};
-use std::process::Child;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 
@@ -12,7 +11,7 @@ use crate::discord::Discord;
 pub(crate) struct AppState {
     pub(crate) launcher: Launcher,
     pub(crate) running: Arc<Mutex<HashSet<String>>>,
-    pub(crate) children: Arc<Mutex<HashMap<String, Child>>>,
+    pub(crate) children: Arc<Mutex<HashMap<String, brassworks_core::GameProcess>>>,
     pub(crate) cancels: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
     pub(crate) discord: Arc<Discord>,
     pub(crate) pending_cli: Arc<Mutex<Option<String>>>,

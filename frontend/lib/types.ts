@@ -21,6 +21,7 @@ export interface Instance {
   min_memory_mb: number | null;
   java_path: string | null;
   java_policy: string | null;
+  sandbox: boolean | null;
   extra_jvm_args: string[];
   resolution: [number, number] | null;
   pre_launch_command: string | null;
@@ -367,6 +368,7 @@ export interface LauncherSettings {
   console_on_quit: boolean;
 
   record_playtime: boolean;
+  sandbox: boolean;
   show_playtime: boolean;
   playtime_in_hours: boolean;
 

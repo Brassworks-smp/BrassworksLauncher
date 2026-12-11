@@ -549,6 +549,12 @@
       "downloadedToast": "Java {major} downloaded",
       "runtimeDeleted": "Runtime deleted",
       "javaN": "Java {n}"
+    },
+    "sandbox": {
+      "title": "Sandbox",
+      "enable": "Run games in a sandbox",
+      "desc": "Isolates Minecraft from the rest of your computer, so mods can't read your files, browser data or login tokens. Instances can override this.",
+      "unavailable": "Sandboxing isn't available on this system, so games launch normally: {reason}"
     }
   },
   "instanceSettings": {
@@ -869,6 +875,15 @@
       "deleteInstance": "Delete instance",
       "confirmDelete": "Confirm delete",
       "deletedToast": "Instance deleted"
+    },
+    "sandbox": {
+      "title": "Sandbox",
+      "mode": "Sandbox for this instance",
+      "hint": "Turn this off only if a mod needs files outside the instance folder.",
+      "default": "Launcher default ({state})",
+      "on": "On",
+      "off": "Off",
+      "unavailable": "Sandboxing isn't available on this system: {reason}"
     }
   },
   "exportContent": {

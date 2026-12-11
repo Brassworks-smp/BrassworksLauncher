@@ -1022,4 +1022,6 @@ export type { Account };
 export const onFeaturedChanged = (cb: () => void): Promise<UnlistenFn> =>
   listen("featured://changed", () => cb());
 
+export const sandboxStatus = (): Promise<string | null> => invoke("sandbox_status");
+
 export const pointerDragEnabled = (): Promise<boolean> => invoke("use_pointer_drag");

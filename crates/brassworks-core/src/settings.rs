@@ -40,6 +40,7 @@ pub struct LauncherSettings {
 
     pub record_playtime: bool,
     pub show_playtime: bool,
+    pub sandbox: bool,
     pub playtime_in_hours: bool,
 
     pub discord_rpc: bool,
@@ -128,6 +129,7 @@ impl Default for LauncherSettings {
 
             record_playtime: true,
             show_playtime: true,
+            sandbox: true,
             playtime_in_hours: false,
 
             discord_rpc: true,

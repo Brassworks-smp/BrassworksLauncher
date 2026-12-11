@@ -309,7 +309,7 @@ pub fn launch_instance(
     req: LaunchRequest<'_>,
     cancel: &dyn Fn() -> bool,
     on_progress: &mut ProgressSink,
-) -> Result<Child> {
+) -> Result<GameProcess> {
     req.paths.ensure_base()?;
 
     let instance_id = req.instance.id.clone();
@@ -408,6 +408,32 @@ pub fn launch_instance(
     apply_security_jvm_args(&mut jvm, java_major);
     game.jvm_args = jvm;
 
+    let game_dir = req.paths.instance_game_dir(&req.instance.id);
+    if use_sandbox(req.instance.sandbox, req.settings.sandbox, crate::sandbox::unavailable_reason) {
+        handler.stage(LaunchStage::Launching, "Starting Minecraft in the sandbox");
+        let session = req.msa_account.map(|a| (a.uuid(), a.access_token().to_string()));
+        let mut extra_read_write = Vec::new();
+        if req.settings.global_files_enabled {
+            extra_read_write.push(req.paths.global_files_dir());
+        }
+        let mut process = crate::sandbox::spawn(
+            req.paths,
+            crate::sandbox::GameSpec {
+                jvm_file: game.jvm_file.clone(),
+                jvm_args: std::mem::take(&mut game.jvm_args),
+                main_class: game.main_class.clone(),
+                game_args: std::mem::take(&mut game.game_args),
+                instance_dir: game_dir.clone(),
+                session,
+                allow_network: true,
+                extra_read_write,
+            },
+        )?;
+        drain_output(process.take_output(), &game_dir);
+        handler.stage(LaunchStage::Running, "Minecraft is running (sandboxed)");
+        return Ok(GameProcess::Sandboxed(process));
+    }
+
     let mut command = game.command();
                                 for (key, _) in std::env::vars_os() {
         if key.to_string_lossy().starts_with("DYLD_") {
@@ -427,10 +453,56 @@ pub fn launch_instance(
         CoreError::Launch(format!("failed to spawn game process: {e}"))
     })?;
 
-    drain_child_output(&mut child, &req.paths.instance_game_dir(&req.instance.id));
+    let streams: Vec<Box<dyn Read + Send>> = [
+        child.stdout.take().map(|s| Box::new(s) as Box<dyn Read + Send>),
+        child.stderr.take().map(|s| Box::new(s) as Box<dyn Read + Send>),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    drain_output(streams, &game_dir);
 
     handler.stage(LaunchStage::Running, "Minecraft is running");
-    Ok(child)
+    Ok(GameProcess::Native(child))
+}
+
+fn use_sandbox(instance: Option<bool>, global: bool, unavailable: impl Fn() -> Option<String>) -> bool {
+    match instance {
+        Some(explicit) => explicit,
+        None if !global => false,
+        None => match unavailable() {
+            Some(reason) => {
+                eprintln!("sandbox unavailable, launching unsandboxed: {reason}");
+                false
+            }
+            None => true,
+        },
+    }
+}
+
+pub enum GameProcess {
+    Native(Child),
+    Sandboxed(crate::sandbox::SandboxedGame),
+}
+
+impl GameProcess {
+    pub fn try_wait(&mut self) -> std::io::Result<Option<Option<i32>>> {
+        match self {
+            Self::Native(c) => c.try_wait().map(|s| s.map(|s| s.code())),
+            Self::Sandboxed(c) => c.try_wait(),
+        }
+    }
+
+    pub fn kill(&mut self) -> std::io::Result<()> {
+        match self {
+            Self::Native(c) => c.kill(),
+            Self::Sandboxed(c) => c.kill(),
+        }
+    }
+
+    pub fn is_sandboxed(&self) -> bool {
+        matches!(self, Self::Sandboxed(_))
+    }
 }
 
 
@@ -479,19 +551,12 @@ fn strip_injected_env(command: &mut std::process::Command) {
     command.env_remove(INJECTED_ENV_VAR);
 }
 
-fn drain_child_output(child: &mut Child, game_dir: &std::path::Path) {
+fn drain_output(streams: Vec<Box<dyn Read + Send>>, game_dir: &std::path::Path) {
     let log_dir = game_dir.join("logs");
     let _ = std::fs::create_dir_all(&log_dir);
     let file = std::fs::File::create(log_dir.join("game_output.log")).ok();
     let sink = Arc::new(Mutex::new(file));
 
-    let streams: Vec<Box<dyn Read + Send>> = [
-        child.stdout.take().map(|s| Box::new(s) as Box<dyn Read + Send>),
-        child.stderr.take().map(|s| Box::new(s) as Box<dyn Read + Send>),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
     for stream in streams {
         let sink = sink.clone();
         std::thread::spawn(move || {
@@ -715,6 +780,22 @@ mod launch_tests {
             fabric_loader_version(&LoaderVersion::Exact("0.16.0".to_string())),
             fabric::LoaderVersion::Name("0.16.0".to_string())
         );
+    }
+}
+
+#[cfg(test)]
+mod sandbox_choice_tests {
+    use super::use_sandbox;
+
+    #[test]
+    fn explicit_choice_wins_and_default_falls_back() {
+        let missing = || Some("no bwrap".to_string());
+        let fine = || None;
+        assert!(use_sandbox(Some(true), false, missing));
+        assert!(!use_sandbox(Some(false), true, fine));
+        assert!(use_sandbox(None, true, fine));
+        assert!(!use_sandbox(None, true, missing));
+        assert!(!use_sandbox(None, false, fine));
     }
 }
 

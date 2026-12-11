@@ -671,6 +671,7 @@ pub fn run() {
             commands::cli_status,
             commands::set_menu_commands,
             commands::use_pointer_drag,
+            commands::sandbox_status,
             commands::resolve_packwiz_share,
         ])
         .build(tauri::generate_context!())

@@ -357,9 +357,9 @@ pub(crate) fn launch(
                     };
                     match map.get_mut(&id) {
                         Some(child) => match child.try_wait() {
-                            Ok(Some(status)) => {
+                            Ok(Some(code)) => {
                                 map.remove(&id);
-                                break status.code();
+                                break code;
                             }
                             Ok(None) => continue,
                             Err(_) => {
@@ -3051,6 +3051,13 @@ pub(crate) fn cli_status() -> CliStatus {
 pub(crate) struct MenuCommand {
     id: String,
     label: String,
+}
+
+#[tauri::command]
+pub(crate) async fn sandbox_status() -> CmdResult<Option<String>> {
+    tauri::async_runtime::spawn_blocking(brassworks_core::sandbox::unavailable_reason)
+        .await
+        .map_err(err)
 }
 
 #[tauri::command]

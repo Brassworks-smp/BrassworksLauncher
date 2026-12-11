@@ -135,6 +135,8 @@ pub struct Instance {
     #[serde(default)]
     pub java_policy: Option<String>,
     #[serde(default)]
+    pub sandbox: Option<bool>,
+    #[serde(default)]
     pub extra_jvm_args: Vec<String>,
     #[serde(default)]
     pub resolution: Option<(u16, u16)>,
@@ -308,6 +310,7 @@ impl Instance {
             min_memory_mb: None,
             java_path: None,
             java_policy: None,
+            sandbox: None,
             extra_jvm_args: Vec::new(),
             resolution: None,
             pre_launch_command: None,
@@ -372,6 +375,7 @@ impl Instance {
             min_memory_mb: None,
             java_path: None,
             java_policy: None,
+            sandbox: None,
             extra_jvm_args: Vec::new(),
             resolution: None,
             pre_launch_command: None,

@@ -91,6 +91,10 @@ export function SettingsView({
   embedded?: boolean;
 }) {
   const t = useT();
+  const [sandboxIssue, setSandboxIssue] = useState<string | null>(null);
+  useEffect(() => {
+    if (api.isTauri()) api.sandboxStatus().then(setSandboxIssue).catch(() => {});
+  }, []);
   const [tab, setTab] = useState<Tab>("defaults");
   const [cfKeyDraft, setCfKeyDraft] = useState("");
   useEffect(
@@ -482,6 +486,24 @@ export function SettingsView({
                 checked={settings.playtime_in_hours}
                 onChange={(v) => patch({ playtime_in_hours: v })}
               />
+            </Card>
+
+            <Card
+              title={t("settings.sandbox.title")}
+              icon={<ShieldCheck size={14} />}
+              onReset={cardReset(["sandbox"])}
+            >
+              <Toggle
+                label={t("settings.sandbox.enable")}
+                description={t("settings.sandbox.desc")}
+                checked={settings.sandbox}
+                onChange={(v) => patch({ sandbox: v })}
+              />
+              {settings.sandbox && sandboxIssue && (
+                <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                  {t("settings.sandbox.unavailable", { reason: sandboxIssue })}
+                </p>
+              )}
             </Card>
 
             <Card

@@ -16,6 +16,7 @@ pub mod createmod;
 pub mod error;
 pub mod export;
 pub mod featured;
+pub mod sandbox;
 pub mod forge;
 pub mod global_files;
 pub mod image_cache;
@@ -39,7 +40,6 @@ pub mod skins;
 pub mod stars;
 pub mod versions;
 
-use std::process::Child;
 
 pub use account::{Account, AccountKind, AccountStatus, AccountStore};
 pub use auth::MicrosoftCode;
@@ -55,7 +55,7 @@ pub use error::{CoreError, Result};
 pub use featured::{featured_packs, FeaturedPack};
 pub use import::ImportCandidate;
 pub use instance::{Instance, InstanceManager, LoaderKind, LoaderVersion, PackSource};
-pub use launch::{launch_instance, LaunchRequest, QuickPlay};
+pub use launch::{launch_instance, GameProcess, LaunchRequest, QuickPlay};
 pub use modpack::{
     ContentVersion, InstallResult, InstalledMod, ModInfo, Modpack, ModpackStatus, ProjectDetail,
 };
@@ -750,7 +750,7 @@ impl Launcher {
         quick_play: Option<QuickPlay>,
         cancel: &dyn Fn() -> bool,
         on_progress: &mut ProgressSink,
-    ) -> Result<Child> {
+    ) -> Result<GameProcess> {
                         self.reconcile_packwiz_loader(instance_id);
         let instance = self.instances().get(instance_id)?;
         let accounts = self.accounts()?;

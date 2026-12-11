@@ -10,6 +10,9 @@ rust-version.workspace = true
 [dependencies]
 portablemc.workspace = true
 packwiz.workspace = true
+modrinth-sandbox.workspace = true
+dunce = "1.0.5"
+tokio = { workspace = true, features = ["rt-multi-thread"] }
 java.workspace = true
 
 thiserror.workspace = true
@@ -37,3 +40,5 @@ git2 = { version = "0.19", default-features = false, features = ["https", "vendo
 
 sha1.workspace = true
 tempfile = "3"
+anyhow.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

@@ -45,6 +45,7 @@ const SETTINGS: Record<string, SettingDef> = {
   "close-to-tray": { key: "close_to_tray", kind: { t: "bool" } },
   "show-featured": { key: "show_featured", kind: { t: "bool" } },
   "record-playtime": { key: "record_playtime", kind: { t: "bool" } },
+  sandbox: { key: "sandbox", kind: { t: "bool" } },
   "show-playtime": { key: "show_playtime", kind: { t: "bool" } },
   "playtime-hours": { key: "playtime_in_hours", kind: { t: "bool" } },
   "console-on-launch": { key: "console_on_launch", kind: { t: "bool" } },

@@ -33,6 +33,7 @@ import {
   Github,
   Settings,
   Link2,
+  ShieldCheck,
 } from "lucide-react";
 import { ShareModal } from "@/components/ShareModal";
 import { appliedPins, QuickSettingsPicker } from "@/lib/quickSettings";
@@ -544,6 +545,13 @@ export function InstanceSettingsView({
             onReset={() =>
               resetInstance({ java_policy: null, java_path: null })
             }
+          />
+
+          <SandboxCard
+            instance={instance}
+            globalDefault={settings.sandbox}
+            patch={patch}
+            onReset={() => resetInstance({ sandbox: null })}
           />
 
           <Card
@@ -1966,6 +1974,56 @@ function IntegrationsCard({
           ))}
         </div>
       </div>
+    </Card>
+  );
+}
+
+function SandboxCard({
+  instance,
+  globalDefault,
+  patch,
+  onReset,
+}: {
+  instance: Instance;
+  globalDefault: boolean;
+  patch: (p: Partial<Instance>) => void;
+  onReset: () => void;
+}) {
+  const t = useT();
+  const [unavailable, setUnavailable] = useState<string | null>(null);
+  useEffect(() => {
+    if (api.isTauri()) api.sandboxStatus().then(setUnavailable).catch(() => {});
+  }, []);
+  const value = instance.sandbox === null ? "default" : instance.sandbox ? "on" : "off";
+  const effective = instance.sandbox ?? globalDefault;
+  return (
+    <Card
+      title={t("instanceSettings.sandbox.title")}
+      icon={<ShieldCheck size={14} />}
+      onReset={onReset}
+      resetTitle={t("instanceSettings.resetToDefault")}
+    >
+      <Field label={t("instanceSettings.sandbox.mode")} hint={t("instanceSettings.sandbox.hint")}>
+        <Select
+          value={value}
+          onChange={(v) => patch({ sandbox: v === "default" ? null : v === "on" })}
+          options={[
+            {
+              value: "default",
+              label: t("instanceSettings.sandbox.default", {
+                state: globalDefault ? t("instanceSettings.sandbox.on") : t("instanceSettings.sandbox.off"),
+              }),
+            },
+            { value: "on", label: t("instanceSettings.sandbox.on") },
+            { value: "off", label: t("instanceSettings.sandbox.off") },
+          ]}
+        />
+      </Field>
+      {effective && unavailable && (
+        <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+          {t("instanceSettings.sandbox.unavailable", { reason: unavailable })}
+        </p>
+      )}
     </Card>
   );
 }
