@@ -886,6 +886,8 @@ impl InternalHandler<'_> {
     }
 
     fn filter_libraries(&mut self, libraries: &mut Vec<LoadedLibrary>) -> Result<()> {
+
+        apply_fix_freetype(libraries);
         
         if self.installer.fix_broken_authlib {
             self.apply_fix_broken_authlib(&mut *libraries)?;
@@ -1003,4 +1005,74 @@ impl InternalHandler<'_> {
     
     }
 
+}
+
+const PATCHED_FREETYPE_VERSION: &str = "3.4.1-mojang-2.15.0.3";
+const PATCHED_FREETYPE_NATIVES: &[(&str, u32, [u8; 20])] = &[
+    ("natives-linux", 1423205, [0x0a, 0x6d, 0xf2, 0x3d, 0x80, 0x7a, 0x88, 0x38, 0x83, 0xed, 0xa8, 0x29, 0x41, 0xb7, 0xd0, 0xdc, 0x31, 0x81, 0x32, 0x59]),
+    ("natives-macos", 1225021, [0x54, 0x91, 0x16, 0x9c, 0x04, 0xd6, 0xfd, 0x90, 0x88, 0xd7, 0xc0, 0xe1, 0xef, 0xa5, 0x88, 0x20, 0xad, 0x26, 0xd3, 0x03]),
+    ("natives-macos-arm64", 1125234, [0x8f, 0x1c, 0x52, 0x74, 0x1c, 0xbb, 0x1b, 0xa5, 0xf5, 0xa9, 0xaf, 0x7e, 0xc1, 0x22, 0xde, 0xa7, 0xe3, 0xf6, 0x89, 0x46]),
+    ("natives-windows", 1190827, [0xc9, 0xd7, 0x8f, 0xd1, 0xdf, 0x6e, 0x7f, 0xf7, 0xef, 0xf4, 0xdb, 0x01, 0x26, 0x78, 0x67, 0x55, 0xa6, 0xa1, 0x9c, 0xd9]),
+    ("natives-windows-arm64", 1043882, [0xc9, 0x7f, 0xf5, 0x19, 0xf7, 0x90, 0x11, 0x20, 0x8e, 0x5f, 0xb8, 0xbe, 0x9b, 0xed, 0x77, 0x43, 0xd3, 0xb6, 0xda, 0x51]),
+    ("natives-windows-x86", 1000778, [0xca, 0xe3, 0x4f, 0xec, 0x6b, 0x46, 0x22, 0x21, 0x8a, 0xf1, 0xe3, 0xb1, 0x4a, 0xf9, 0x0f, 0xef, 0x58, 0xdf, 0x30, 0x13]),
+];
+
+/// Minecraft2Shell: swaps vulnerable FreeType natives for Mojang's patched 2.15.0 build.
+pub(crate) fn apply_fix_freetype(libraries: &mut [LoadedLibrary]) {
+    for lib in libraries {
+        if lib.name.group() != "org.lwjgl"
+            || lib.name.artifact() != "lwjgl-freetype"
+            || lib.name.version().contains("mojang")
+        {
+            continue;
+        }
+        let Some(classifier) = lib.name.classifier() else { continue };
+        let target = if classifier == "natives-macos-patch" { "natives-macos" } else { classifier };
+        let Some((cls, size, sha1)) = PATCHED_FREETYPE_NATIVES.iter().find(|(c, ..)| *c == target) else {
+            continue;
+        };
+        let Some(name) = lib.name.with_version(PATCHED_FREETYPE_VERSION)
+            .and_then(|g| g.with_classifier(Some(cls)))
+        else {
+            continue;
+        };
+        lib.download = Some(LibraryDownload {
+            url: format!("{LIBRARIES_URL}{}", name.url()),
+            size: Some(*size),
+            sha1: Some(*sha1),
+        });
+        lib.path = None;
+        lib.name = name;
+    }
+}
+
+#[cfg(test)]
+mod freetype_tests {
+    use super::*;
+
+    fn lib(name: &str) -> LoadedLibrary {
+        LoadedLibrary { name: name.parse().unwrap(), path: None, download: None, natives: false }
+    }
+
+    #[test]
+    fn swaps_vulnerable_freetype_natives() {
+        let mut libs = vec![
+            lib("org.lwjgl:lwjgl-freetype:3.3.3"),
+            lib("org.lwjgl:lwjgl-freetype:3.3.3:natives-windows"),
+            lib("org.lwjgl:lwjgl-freetype:3.3.3:natives-macos-patch"),
+            lib("org.lwjgl:lwjgl-freetype:3.4.3-mojang-2.15.0:natives-linux"),
+            lib("org.lwjgl:lwjgl:3.3.3:natives-windows"),
+        ];
+        apply_fix_freetype(&mut libs);
+        assert_eq!(libs[0].name.to_string(), "org.lwjgl:lwjgl-freetype:3.3.3");
+        assert_eq!(libs[1].name.to_string(), "org.lwjgl:lwjgl-freetype:3.4.1-mojang-2.15.0.3:natives-windows");
+        assert_eq!(
+            libs[1].download.as_ref().unwrap().url,
+            "https://libraries.minecraft.net/org/lwjgl/lwjgl-freetype/3.4.1-mojang-2.15.0.3/lwjgl-freetype-3.4.1-mojang-2.15.0.3-natives-windows.jar"
+        );
+        assert_eq!(libs[2].name.to_string(), "org.lwjgl:lwjgl-freetype:3.4.1-mojang-2.15.0.3:natives-macos");
+        assert_eq!(libs[3].name.to_string(), "org.lwjgl:lwjgl-freetype:3.4.3-mojang-2.15.0:natives-linux");
+        assert!(libs[3].download.is_none());
+        assert_eq!(libs[4].name.to_string(), "org.lwjgl:lwjgl:3.3.3:natives-windows");
+    }
 }
