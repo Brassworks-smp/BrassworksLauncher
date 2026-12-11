@@ -262,6 +262,22 @@ fn jvm_args(req: &LaunchRequest) -> Vec<String> {
     args
 }
 
+pub(crate) fn apply_security_jvm_args(args: &mut Vec<String>, java_major: Option<u32>) {
+    let x86_64 = cfg!(target_arch = "x86_64");
+    if !x86_64 || java_major.is_none_or(|m| m < 17) {
+        return;
+    }
+    args.retain(|a| a != "-XX:+UseBASE64Intrinsics");
+    let unlock = "-XX:+UnlockDiagnosticVMOptions";
+    let disable = "-XX:-UseBASE64Intrinsics";
+    if !args.iter().any(|a| a == disable) {
+        if !args.iter().any(|a| a == unlock) {
+            args.push(unlock.to_string());
+        }
+        args.push(disable.to_string());
+    }
+}
+
 trait InstallError: std::fmt::Debug {
     fn cancelled(&self) -> bool;
 }
@@ -388,6 +404,8 @@ pub fn launch_instance(
 
     let mut jvm = jvm_args(&req);
     jvm.extend(game.jvm_args.drain(..));
+    let java_major = java::probe(&game.jvm_file).and_then(|(major, _)| major);
+    apply_security_jvm_args(&mut jvm, java_major);
     game.jvm_args = jvm;
 
     let mut command = game.command();
@@ -697,5 +715,29 @@ mod launch_tests {
             fabric_loader_version(&LoaderVersion::Exact("0.16.0".to_string())),
             fabric::LoaderVersion::Name("0.16.0".to_string())
         );
+    }
+}
+
+#[cfg(test)]
+mod security_tests {
+    use super::apply_security_jvm_args;
+
+    #[test]
+    fn base64_intrinsics_disabled_once_on_modern_java() {
+        let mut args = vec!["-XX:+UnlockDiagnosticVMOptions".to_string(), "-XX:+UseBASE64Intrinsics".to_string()];
+        apply_security_jvm_args(&mut args, Some(21));
+        if cfg!(target_arch = "x86_64") {
+            assert_eq!(args, ["-XX:+UnlockDiagnosticVMOptions", "-XX:-UseBASE64Intrinsics"]);
+            apply_security_jvm_args(&mut args, Some(21));
+            assert_eq!(args.len(), 2);
+        }
+    }
+
+    #[test]
+    fn java_8_untouched() {
+        let mut args = Vec::new();
+        apply_security_jvm_args(&mut args, Some(8));
+        apply_security_jvm_args(&mut args, None);
+        assert!(args.is_empty());
     }
 }
