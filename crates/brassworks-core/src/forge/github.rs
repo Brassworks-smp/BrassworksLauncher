@@ -55,8 +55,17 @@ fn decorate(
         .header("X-GitHub-Api-Version", API_VERSION)
 }
 
-fn send_json<T: DeserializeOwned>(rb: reqwest::blocking::RequestBuilder) -> Result<T> {
+fn send(rb: reqwest::blocking::RequestBuilder) -> Result<reqwest::blocking::Response> {
+    packwiz::github::record(API);
     let resp = rb.send().map_err(|e| CoreError::Remote(e.to_string()))?;
+    if resp.status().as_u16() == 429 {
+        packwiz::github::observe(API, 429, resp.headers());
+    }
+    Ok(resp)
+}
+
+fn send_json<T: DeserializeOwned>(rb: reqwest::blocking::RequestBuilder) -> Result<T> {
+    let resp = send(rb)?;
     let status = resp.status();
     let text = resp.text().map_err(|e| CoreError::Remote(e.to_string()))?;
     if !status.is_success() {
@@ -80,9 +89,7 @@ impl Forge for GithubForge {
     }
 
     fn repo_exists(&self, token: &str, owner: &str, name: &str) -> Result<bool> {
-        let resp = get(token, &format!("{API}/repos/{owner}/{name}"))
-            .send()
-            .map_err(|e| CoreError::Remote(e.to_string()))?;
+        let resp = send(get(token, &format!("{API}/repos/{owner}/{name}")))?;
         match resp.status().as_u16() {
             200 => Ok(true),
             404 => Ok(false),

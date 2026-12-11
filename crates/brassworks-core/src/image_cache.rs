@@ -53,7 +53,9 @@ fn client() -> Option<reqwest::blocking::Client> {
 
 fn fetch(value: &str) -> Option<Vec<u8>> {
     if is_remote(value) {
+        packwiz::github::record(value);
         let resp = client()?.get(value).send().ok()?;
+        packwiz::github::observe(value, resp.status().as_u16(), resp.headers());
         if !resp.status().is_success() {
             return None;
         }

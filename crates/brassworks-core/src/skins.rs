@@ -339,6 +339,7 @@ mod tests {
 }
 
 pub fn download_texture(url: &str) -> Result<Vec<u8>> {
+    packwiz::github::record(url);
     let resp = client()?
         .get(url)
         .send()

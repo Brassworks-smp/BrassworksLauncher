@@ -328,11 +328,13 @@ pub fn push_files(
 }
 
 pub fn fetch_text(url: &str) -> Result<String> {
+    packwiz::github::record(url);
     let resp = http_client()
         .get(url)
         .header("User-Agent", "BrassworksLauncher")
         .send()
         .map_err(|e| CoreError::Remote(e.to_string()))?;
+    packwiz::github::observe(url, resp.status().as_u16(), resp.headers());
     if !resp.status().is_success() {
         return Err(CoreError::Remote(format!("{} fetching {url}", resp.status())));
     }

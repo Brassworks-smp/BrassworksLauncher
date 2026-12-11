@@ -44,11 +44,13 @@ fn client() -> Result<reqwest::blocking::Client> {
 }
 
 fn get_json<T: serde::de::DeserializeOwned>(url: &str) -> Result<T> {
+    packwiz::github::record(url);
     let resp = client()?
         .get(url)
         .header("Accept", "application/json")
         .send()
         .map_err(|e| CoreError::Remote(e.to_string()))?;
+    packwiz::github::observe(url, resp.status().as_u16(), resp.headers());
     if !resp.status().is_success() {
         return Err(CoreError::Remote(format!("{url} -> {}", resp.status())));
     }
@@ -105,11 +107,13 @@ pub fn release_changelog(version: Option<&str>) -> Result<String> {
         }
         None => format!("https://api.github.com/repos/{GITHUB_REPO}/releases/latest"),
     };
+    packwiz::github::record(&url);
     let resp = client()?
         .get(&url)
         .header("Accept", "application/vnd.github+json")
         .send()
         .map_err(|e| CoreError::Remote(e.to_string()))?;
+    packwiz::github::observe(&url, resp.status().as_u16(), resp.headers());
     if !resp.status().is_success() {
         return Err(CoreError::Remote(format!("{url} -> {}", resp.status())));
     }
