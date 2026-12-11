@@ -130,6 +130,16 @@ pub(crate) fn split_jvm_args(args: &[String]) -> SplitArgs {
     out
 }
 
+const WRITABLE_DIR_PROPS: &[&str] = &["-Djna.tmpdir=", "-Dorg.lwjgl.system.SharedLibraryExtractPath=", "-Dio.netty.native.workdir="];
+
+pub(crate) fn redirect_writable_dirs(args: &mut [String], dir: &Path) {
+    for arg in args.iter_mut() {
+        if let Some(prop) = WRITABLE_DIR_PROPS.iter().find(|p| arg.starts_with(**p)) {
+            *arg = format!("{prop}{}", dir.display());
+        }
+    }
+}
+
 pub(crate) fn replace_access_token(args: &mut [String], token: &str) {
     if let Some(i) = args.iter().position(|a| a == "--accessToken") {
         if let Some(v) = args.get_mut(i + 1) {
@@ -181,6 +191,10 @@ pub fn spawn(paths: &Paths, mut spec: GameSpec) -> Result<SandboxedGame> {
 
     let sandbox_dir = paths.root().join("sandbox");
     let shared = paths.shared_dir();
+    let tmp_dir = sandbox_dir.join("data").join("tmp");
+    std::fs::create_dir_all(&tmp_dir).map_err(|e| CoreError::Launch(format!("sandbox: {e}")))?;
+    let mut rest = split.rest;
+    redirect_writable_dirs(&mut rest, &tmp_dir);
     let mut command = MinecraftCommand::default();
     command.sandbox_api_child = api_child;
     command.jre_path = jre_path;
@@ -198,7 +212,7 @@ pub fn spawn(paths: &Paths, mut spec: GameSpec) -> Result<SandboxedGame> {
     command.read_write_paths = spec.extra_read_write;
     command.path_rules = path_rules(paths);
     command.allow_network = spec.allow_network;
-    command.jvm_args = split.rest.into_iter().map(Into::into).collect();
+    command.jvm_args = rest.into_iter().map(Into::into).collect();
     command.main_class = spec.main_class.into();
     command.main_class_args = spec.game_args.into_iter().map(Into::into).collect();
     command.extra_environment = [("BRASSWORKS_SANDBOX".into(), "1".into())].into_iter().collect();
@@ -237,6 +251,16 @@ mod tests {
         assert_eq!(s.natives, Some(PathBuf::from("/s/bin/abc")));
         assert_eq!(s.log_config, Some(PathBuf::from("/s/log/client-1.12.xml")));
         assert_eq!(s.rest, ["-Xmx4G", "-p", "/s/libraries/a.jar"]);
+    }
+
+    #[test]
+    fn redirects_native_extract_dirs() {
+        let mut a: Vec<String> = ["-Djna.tmpdir=/n", "-Xmx2G", "-Dio.netty.native.workdir=/n", "-Dorg.lwjgl.system.SharedLibraryExtractPath=/n"].map(String::from).into();
+        let dir = Path::new("/w");
+        redirect_writable_dirs(&mut a, dir);
+        assert_eq!(a[0], format!("-Djna.tmpdir={}", dir.display()));
+        assert_eq!(a[1], "-Xmx2G");
+        assert!(a.iter().filter(|x| x.ends_with("/w")).count() == 3);
     }
 
     #[test]

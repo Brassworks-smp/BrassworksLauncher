@@ -183,12 +183,15 @@ fn spawn(
         ("HOMEDRIVE".into(), "".into()),
         ("HOMEPATH".into(), home.clone().into()),
         ("TEMP".into(), temp_state.clone().into()),
-        ("TMP".into(), temp_state.into()),
+        ("TMP".into(), temp_state.clone().into()),
     ]);
     if command.is_jvm {
         let mut user_home = OsString::from("-Duser.home=");
         user_home.push(&home);
         command.args.insert(0, user_home.into());
+        let mut tmpdir = OsString::from("-Djava.io.tmpdir=");
+        tmpdir.push(&temp_state);
+        command.args.insert(0, tmpdir.into());
     }
 
     let environment = command.take_environment();
