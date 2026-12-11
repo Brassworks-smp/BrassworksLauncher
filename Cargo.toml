@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/portablemc", "crates/packwiz", "crates/java", "crates/brassworks-core", "crates/xtask", "frontend/src-tauri"]
+members = ["crates/portablemc", "crates/packwiz", "crates/java", "crates/brassworks-core", "crates/modrinth-sandbox", "crates/xtask", "frontend/src-tauri"]
 resolver = "2"
 
 [workspace.package]
@@ -17,6 +17,7 @@ brassworks-core = { path = "crates/brassworks-core" }
 portablemc = { path = "crates/portablemc" }
 packwiz = { path = "crates/packwiz" }
 java = { path = "crates/java" }
+modrinth-sandbox = { path = "crates/modrinth-sandbox" }
 
 thiserror = "2.0.3"
 anyhow = "1.0"
