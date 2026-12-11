@@ -1012,3 +1012,5 @@ export const scanSchematicDownloads = (
   invoke("scan_schematic_downloads", { folders });
 
 export type { Account };
+
+export const pointerDragEnabled = (): Promise<boolean> => invoke("use_pointer_drag");

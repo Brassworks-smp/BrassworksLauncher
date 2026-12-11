@@ -1,4 +1,12 @@
-import { Children, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Children,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   Settings,
@@ -122,6 +130,98 @@ const COMPACT_KEY = "bw-instances-compact";
 
 
 let draggedInstanceId: string | null = null;
+let dragHoverZone: string | null = null;
+const dragHoverListeners = new Set<() => void>();
+const dropHandlers = new Map<string, (id: string) => void>();
+const UNGROUPED_ZONE = "__ungrouped";
+const DRAG_THRESHOLD = 6;
+
+const setDragHoverZone = (zone: string | null) => {
+  if (zone === dragHoverZone) return;
+  dragHoverZone = zone;
+  dragHoverListeners.forEach((l) => l());
+};
+
+const subscribeDragHover = (l: () => void) => {
+  dragHoverListeners.add(l);
+  return () => {
+    dragHoverListeners.delete(l);
+  };
+};
+
+const useDropZone = (zone: string, onDrop?: (id: string) => void) => {
+  useEffect(() => {
+    if (!onDrop) return;
+    dropHandlers.set(zone, onDrop);
+    return () => {
+      if (dropHandlers.get(zone) === onDrop) dropHandlers.delete(zone);
+    };
+  }, [zone, onDrop]);
+  return useSyncExternalStore(subscribeDragHover, () => dragHoverZone === zone);
+};
+
+let pointerDrag = false;
+const pointerDragListeners = new Set<() => void>();
+if (api.isTauri()) {
+  api
+    .pointerDragEnabled()
+    .then((v) => {
+      pointerDrag = v;
+      pointerDragListeners.forEach((l) => l());
+    })
+    .catch(() => {});
+}
+
+const usePointerDragMode = () =>
+  useSyncExternalStore(
+    (l) => {
+      pointerDragListeners.add(l);
+      return () => {
+        pointerDragListeners.delete(l);
+      };
+    },
+    () => pointerDrag,
+  );
+
+const nativeDropProps = (
+  setOver: (over: boolean) => void,
+  onDropInstance: (id: string) => void,
+) => ({
+  onDragOver: (e: React.DragEvent) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    setOver(true);
+  },
+  onDragLeave: (e: React.DragEvent) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false);
+  },
+  onDrop: (e: React.DragEvent) => {
+    e.preventDefault();
+    setOver(false);
+    const id =
+      e.dataTransfer.getData("text/instance") ||
+      e.dataTransfer.getData("text/plain") ||
+      draggedInstanceId;
+    if (id) onDropInstance(id);
+  },
+});
+
+const useInstanceDropZone = (zone: string, onDropInstance?: (id: string) => void) => {
+  const pointer = usePointerDragMode();
+  const pointerOver = useDropZone(zone, pointer ? onDropInstance : undefined);
+  const [nativeOver, setNativeOver] = useState(false);
+  const props = !onDropInstance
+    ? {}
+    : pointer
+      ? { "data-drop-zone": zone }
+      : nativeDropProps(setNativeOver, onDropInstance);
+  return { over: pointer ? pointerOver : nativeOver, props };
+};
+
+const zoneAt = (x: number, y: number): string | null => {
+  const el = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-drop-zone]");
+  return el?.dataset.dropZone ?? null;
+};
 
 const uid = () =>
   (globalThis.crypto?.randomUUID?.() ?? `f${Date.now()}${Math.random()}`).slice(
@@ -487,31 +587,10 @@ function Section({
   dropIndex?: number;
   onDropInstance?: (id: string) => void;
 }) {
-  const [over, setOver] = useState(false);
-  
+  const zone = dropFolderId ?? UNGROUPED_ZONE;
+  const { over, props: drop } = useInstanceDropZone(zone, onDropInstance);
   const sameOrigin = draggingFrom !== undefined && draggingFrom === dropFolderId;
   const showDrop = over && !!onDropInstance && !sameOrigin;
-  const drop = onDropInstance
-    ? {
-        onDragOver: (e: React.DragEvent) => {
-          e.preventDefault();
-          e.dataTransfer.dropEffect = "move";
-          setOver(true);
-        },
-        onDragLeave: (e: React.DragEvent) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false);
-        },
-        onDrop: (e: React.DragEvent) => {
-          e.preventDefault();
-          setOver(false);
-          const id =
-            e.dataTransfer.getData("text/instance") ||
-            e.dataTransfer.getData("text/plain") ||
-            draggedInstanceId;
-          if (id) onDropInstance(id);
-        },
-      }
-    : {};
   return (
     <section className="mb-6" {...drop}>
       <h2 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-brass-400/80">
@@ -584,7 +663,7 @@ function FolderGroup({
   useMenuDismiss(!!menu, useCallback(() => setMenu(null), []));
   const [name, setName] = useState(folder.name);
   const [editingHeader, setEditingHeader] = useState(false);
-  const [over, setOver] = useState(false);
+  const { over, props: drop } = useInstanceDropZone(folder.id, onDropInstance);
   const color = folder.color ?? settingsAccent ?? DEFAULT_ACCENT;
   
   const showDrop = over && draggingFrom !== folder.id;
@@ -602,23 +681,7 @@ function FolderGroup({
         background: showDrop ? `${color}1f` : `${color}0d`,
         boxShadow: showDrop ? `0 0 0 1px ${color}` : undefined,
       }}
-      onDragOver={(e) => {
-        e.preventDefault();
-        e.dataTransfer.dropEffect = "move";
-        setOver(true);
-      }}
-      onDragLeave={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false);
-      }}
-      onDrop={(e) => {
-        e.preventDefault();
-        setOver(false);
-        const id =
-          e.dataTransfer.getData("text/instance") ||
-          e.dataTransfer.getData("text/plain") ||
-          draggedInstanceId;
-        if (id) onDropInstance(id);
-      }}
+      {...drop}
     >
       <div
         className="group/fh relative flex items-center gap-2 px-3 py-2 transition-colors"
@@ -910,8 +973,10 @@ export function InstanceCard({
   
   
   
-  const dragProps = {
-    draggable: !instance.featured && !rail,
+  const canDrag = !instance.featured && !rail;
+  const pointerDragMode = usePointerDragMode();
+  const nativeDragProps = {
+    draggable: canDrag,
     onDragStart: (e: React.DragEvent) => {
       e.dataTransfer.setData("text/instance", instance.id);
       e.dataTransfer.setData("text/plain", instance.id);
@@ -926,6 +991,90 @@ export function InstanceCard({
       onDragStateChange?.(undefined);
     },
   };
+  const pointerDragProps = {
+    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!canDrag || editingName || e.button !== 0 || !e.isPrimary) return;
+      if ((e.target as HTMLElement).closest("input, textarea, [contenteditable='true']")) return;
+      const source = e.currentTarget;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      let ghost: HTMLElement | null = null;
+      let offsetX = 0;
+      let offsetY = 0;
+
+      const begin = () => {
+        const rect = source.getBoundingClientRect();
+        offsetX = startX - rect.left;
+        offsetY = startY - rect.top;
+        ghost = source.cloneNode(true) as HTMLElement;
+        Object.assign(ghost.style, {
+          position: "fixed",
+          left: "0px",
+          top: "0px",
+          width: `${rect.width}px`,
+          height: `${rect.height}px`,
+          margin: "0",
+          pointerEvents: "none",
+          zIndex: "9999",
+          opacity: "0.85",
+          transition: "none",
+          willChange: "transform",
+        });
+        document.body.appendChild(ghost);
+        document.body.style.cursor = "grabbing";
+        draggedInstanceId = instance.id;
+        setDragging(true);
+        onDragStateChange?.(instance.folder_id ?? null);
+      };
+
+      const move = (ev: PointerEvent) => {
+        if (!ghost) {
+          if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < DRAG_THRESHOLD) return;
+          begin();
+        }
+        ev.preventDefault();
+        ghost!.style.transform = `translate(${ev.clientX - offsetX}px, ${ev.clientY - offsetY}px)`;
+        setDragHoverZone(zoneAt(ev.clientX, ev.clientY));
+      };
+
+      const suppressClick = (ev: MouseEvent) => {
+        ev.stopPropagation();
+        ev.preventDefault();
+      };
+
+      const finish = (ev: PointerEvent, commit: boolean) => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+        window.removeEventListener("pointercancel", cancel);
+        window.removeEventListener("keydown", key);
+        if (!ghost) return;
+        ghost.remove();
+        document.body.style.cursor = "";
+        const zone = commit ? zoneAt(ev.clientX, ev.clientY) : null;
+        const handler = zone ? dropHandlers.get(zone) : undefined;
+        const id = draggedInstanceId;
+        setDragHoverZone(null);
+        draggedInstanceId = null;
+        setDragging(false);
+        onDragStateChange?.(undefined);
+        if (handler && id) handler(id);
+        window.addEventListener("click", suppressClick, { capture: true, once: true });
+        setTimeout(() => window.removeEventListener("click", suppressClick, true), 0);
+      };
+
+      const up = (ev: PointerEvent) => finish(ev, true);
+      const cancel = (ev: PointerEvent) => finish(ev, false);
+      const key = (ev: KeyboardEvent) => {
+        if (ev.key === "Escape") finish(new PointerEvent("pointercancel"), false);
+      };
+
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+      window.addEventListener("pointercancel", cancel);
+      window.addEventListener("keydown", key);
+    },
+  };
+  const dragProps = pointerDragMode ? pointerDragProps : nativeDragProps;
 
   const openFolderMenu = (e: React.MouseEvent) => {
     e.stopPropagation();
