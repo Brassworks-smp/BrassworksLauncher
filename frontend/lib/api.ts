@@ -139,6 +139,22 @@ export const addOfflineAccount = (username: string): Promise<AccountStore> =>
   invoke("add_offline_account", { username });
 export const clearMsLoginCookies = (): Promise<void> =>
   invoke("clear_ms_login_cookies");
+export interface PackwizPackInfo {
+  name: string;
+  author: string;
+  version: string;
+  minecraft: string | null;
+  icon: string | null;
+  base: BasePack | null;
+}
+
+export const packwizPackInfo = (packUrl: string): Promise<PackwizPackInfo> =>
+  invoke("packwiz_pack_info", { packUrl });
+export const packwizShareLink = (share: PackwizShare): Promise<string> =>
+  invoke("packwiz_share_link", { share });
+export const savePackwizShare = (share: PackwizShare): Promise<string> =>
+  invoke("save_packwiz_share", { share });
+
 export interface BasePack {
   source: "curseforge" | "modrinth";
   project: string;

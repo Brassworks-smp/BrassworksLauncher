@@ -1,4 +1,32 @@
 {
+  "packwizGen": {
+    "title": ".packwiz generator",
+    "desc": "Make a .packwiz file or a one-click install link for a packwiz pack hosted online. Packs with a brassworks.toml install their CurseForge or Modrinth base automatically.",
+    "importPlaceholder": "Paste an install link or .packwiz path to edit it",
+    "openFile": "Open .packwiz",
+    "packUrl": "Pack URL",
+    "packUrlHint": "Raw link to pack.toml, e.g. on GitHub or GitLab",
+    "check": "Check",
+    "builtOn": "Built on {name} from {source}",
+    "name": "Name",
+    "sharedBy": "Shared by",
+    "description": "Description",
+    "icon": "Icon URL",
+    "banner": "Banner URL",
+    "advanced": "Advanced",
+    "newsUrl": "News URL",
+    "playercountUrl": "Player count URL",
+    "minMemory": "Min memory (MB)",
+    "maxMemory": "Max memory (MB)",
+    "jvmArgs": "JVM arguments",
+    "unsup": "unsup pack",
+    "unsupHint": "Use for packs served through unsup with signed updates",
+    "signingKey": "Signing public key",
+    "copyLink": "Copy install link",
+    "saveFile": "Save .packwiz",
+    "linkCopied": "Install link copied",
+    "saved": "Saved to Downloads"
+  },
   "error": {
     "toggleExpand": "Show full error",
     "copiedToast": "Error copied to clipboard",
@@ -500,6 +528,11 @@
       "cached": "Cached metadata",
       "desc": "Modrinth & CurseForge data the launcher re-downloads as needed. Safe to clear.",
       "clear": "Clear cache"
+    },
+    "packwizGen": {
+      "title": "Share links",
+      "desc": "Make .packwiz files and install links for any packwiz pack hosted online.",
+      "open": "Open generator"
     },
     "cli": {
       "title": "Command-line tool",

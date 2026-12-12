@@ -30,6 +30,7 @@ import {
   LayoutGrid,
 } from "lucide-react";
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
+import { PackwizGenerator } from "@/components/PackwizGenerator";
 import * as api from "@/lib/api";
 import { CustomColorChip, swatchBg } from "@/components/ColorPicker";
 import { toast } from "@/lib/toast";
@@ -105,6 +106,7 @@ export function SettingsView({
   const [clearing, setClearing] = useState(false);
   const [cliBusy, setCliBusy] = useState(false);
   const [cli, setCli] = useState<api.CliStatus | null>(null);
+  const [packwizGen, setPackwizGen] = useState(false);
   
   
   const [defaults, setDefaults] = useState<LauncherSettings | null>(null);
@@ -703,6 +705,16 @@ export function SettingsView({
                   </button>
                 </div>
               </Field>
+            </Card>
+
+            <Card title={t("settings.packwizGen.title")} icon={<Link2 size={14} />}>
+              <p className="text-xs text-ink-600">{t("settings.packwizGen.desc")}</p>
+              <ActionButton icon={<Link2 size={15} />} onClick={() => setPackwizGen(true)}>
+                {t("settings.packwizGen.open")}
+              </ActionButton>
+              {packwizGen && (
+                <PackwizGenerator onClose={() => setPackwizGen(false)} onError={onError} />
+              )}
             </Card>
 
             <Card title={t("settings.cli.title")} icon={<Terminal size={14} />}>
