@@ -132,6 +132,8 @@ export default function Home() {
   });
 
   const [runningIds, setRunningIds] = useState<Set<string>>(new Set());
+  const runningRef = useRef(runningIds);
+  runningRef.current = runningIds;
   const [workingIds, setWorkingIds] = useState<Set<string>>(new Set());
   const [maintainingIds, setMaintainingIds] = useState<Set<string>>(new Set());
   const [progressById, setProgressById] = useState<
@@ -144,7 +146,11 @@ export default function Home() {
 
   const [logUpload, setLogUpload] = useState<LogUpload | null>(null);
   const [uploadingLog, setUploadingLog] = useState(false);
-  const [logView, setLogView] = useState<boolean | null>(null);
+  const [logView, setLogViewState] = useState<{ id: string | null; live: boolean } | null>(null);
+  const setLogView = useCallback(
+    (v: boolean | null, id?: string) => setLogViewState(v === null ? null : { id: id ?? null, live: v }),
+    [],
+  );
   const [news, setNews] = useState<NewsItem | null>(null);
   const [newsError, setNewsError] = useState(false);
   const [players, setPlayers] = useState<PlayerCount | null>(null);
@@ -606,7 +612,7 @@ export default function Home() {
           return next;
         });
         const s = settingsRef.current;
-        if (s?.console_on_launch) setLogView(true);
+        if (s?.console_on_launch) setLogView(true, id);
         const behavior = s?.launch_behavior ?? "keep";
         if (api.isTauri()) {
           const win = getCurrentWindow();
@@ -624,8 +630,12 @@ export default function Home() {
           delete next[id];
           return next;
         });
-        if (id === selectedRef.current && info.error) {
-          setError(info.error);
+        if (info.error) {
+          if (id === selectedRef.current) setError(info.error);
+          else {
+            const name = instancesRef.current.find((i) => i.id === id)?.name ?? id;
+            toast(tr("page.otherInstanceCrashed", { name }), "error");
+          }
         }
         if (info.needs_relogin) {
           toast(tr("account.sessionExpiredToast"), "error");
@@ -641,7 +651,7 @@ export default function Home() {
         api.getInstances().then(setInstances).catch(() => {});
 
         const s = settingsRef.current;
-        if (api.isTauri() && s?.launch_behavior === "hide") {
+        if (api.isTauri() && s?.launch_behavior === "hide" && runningRef.current.size <= 1) {
           const win = getCurrentWindow();
           win.unminimize().catch(() => {});
           win.setFocus().catch(() => {});
@@ -651,7 +661,7 @@ export default function Home() {
           info.started &&
           ((crashed && s?.console_on_crash) || (!crashed && s?.console_on_quit))
         )
-          setLogView(false);
+          setLogView(false, id);
       }),
     ];
     return () => {
@@ -861,11 +871,12 @@ export default function Home() {
     [selectedId, selectInstance, instances, launchNow],
   );
 
-  const onStop = useCallback(async () => {
+  const onStop = useCallback(async (id?: unknown) => {
     const target =
-      selectedId && runningIds.has(selectedId)
+      (typeof id === "string" ? id : null) ??
+      (selectedId && runningIds.has(selectedId)
         ? selectedId
-        : Array.from(runningIds)[0] ?? selectedId;
+        : Array.from(runningIds)[0] ?? selectedId);
     if (!target) return;
     try {
       await api.stop(target);
@@ -969,16 +980,17 @@ export default function Home() {
     }
   }, []);
 
+  const logInstanceId = logView?.id ?? selectedId;
   const onUploadLog = useCallback(() => {
-    if (!selectedId) return;
+    if (!logInstanceId) return;
     setUploadingLog(true);
     setError(null);
     api
-      .uploadLog(selectedId)
+      .uploadLog(logInstanceId)
       .then(setLogUpload)
       .catch((e) => setError(String(e)))
       .finally(() => setUploadingLog(false));
-  }, [selectedId]);
+  }, [logInstanceId]);
 
   const onInstallModpack = useCallback(
     (
@@ -1461,6 +1473,7 @@ export default function Home() {
             setView(v);
           }}
           running={runningIds.size > 0}
+          runningGames={instances.filter((i) => runningIds.has(i.id))}
           onStop={onStop}
           onViewLogs={setLogView}
           onOpenPalette={() => setPaletteOpen(true)}
@@ -1735,10 +1748,16 @@ export default function Home() {
           }}
         />
       )}
-      {logView !== null && selectedId && (
+      {logView !== null && logInstanceId && (
         <LogViewer
-          instanceId={selectedId}
-          live={logView}
+          key={logInstanceId}
+          instanceId={logInstanceId}
+          instanceName={
+            runningIds.size > 1
+              ? instances.find((i) => i.id === logInstanceId)?.name
+              : undefined
+          }
+          live={logView.live && runningIds.has(logInstanceId)}
           uploading={uploadingLog}
           onUpload={onUploadLog}
           onClose={() => setLogView(null)}

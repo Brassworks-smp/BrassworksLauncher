@@ -81,7 +81,8 @@
     "viewPrevLog": "View the previous session's log",
     "searchPlaceholder": "Search…",
     "openPalette": "Open the command palette",
-    "overview": "Overview"
+    "overview": "Overview",
+    "gamesRunning": "{count} games running"
   },
   "globalFiles": {
     "title": "Global Files",
@@ -1395,7 +1396,8 @@
     "installedInstance": "Installed {name}",
     "installingModpack": "Installing modpack…",
     "updatingModpack": "Updating modpack…",
-    "installAndPlay": "Install & play"
+    "installAndPlay": "Install & play",
+    "otherInstanceCrashed": "{name} closed with an error. Open its logs to see why."
   },
   "changelog": {
     "updatedTitle": "Launcher updated",

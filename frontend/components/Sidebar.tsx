@@ -72,6 +72,7 @@ export function Sidebar({
   view,
   onChange,
   running,
+  runningGames,
   onStop,
   onViewLogs,
   activeName,
@@ -109,8 +110,9 @@ export function Sidebar({
   view: View;
   onChange: (v: View) => void;
   running: boolean;
-  onStop: () => void;
-  onViewLogs: (live: boolean) => void;
+  runningGames?: Instance[];
+  onStop: (id?: string) => void;
+  onViewLogs: (live: boolean, id?: string) => void;
   activeName?: string;
   onActiveClick?: () => void;
   onOpenPalette?: () => void;
@@ -275,7 +277,7 @@ export function Sidebar({
             onSaveInstance={(i) => onSaveInstance?.(i)}
             onPlay={onPlayInstance}
             onDelete={onDeleteInstance}
-            onStop={onStop}
+            onStop={() => onStop()}
             canPlay={canPlay}
             allOpen={allInstancesOpen}
             onAllOpenChange={onAllInstancesOpenChange}
@@ -313,20 +315,23 @@ export function Sidebar({
       )}
 
       <div className="mt-auto no-drag flex flex-col gap-2 border-t border-edge/60 pt-3">
-        {running && (
+        {running && (runningGames?.length ?? 0) > 1 && (
+          <RunningGames games={runningGames!} advancedMode={advancedMode} onStop={onStop} onViewLogs={onViewLogs} />
+        )}
+        {running && (runningGames?.length ?? 0) <= 1 && (
           <div className="rise rounded-lg border border-brass-500/25 bg-ink-900/60 p-2.5 shadow-[inset_0_0_20px_-12px_var(--color-brass-500)]">
             <div className="mb-2 flex items-center gap-2 px-0.5">
               <span className="relative flex h-2 w-2">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brass-400 opacity-60" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-brass-400" />
               </span>
-              <span className="font-mc text-[11px] tracking-wide text-gray-100">
-                {t("sidebar.gameRunning")}
+              <span className="min-w-0 truncate font-mc text-[11px] tracking-wide text-gray-100">
+                {runningGames?.[0]?.name ?? t("sidebar.gameRunning")}
               </span>
             </div>
             <div className="flex gap-1.5">
               <button
-                onClick={() => onViewLogs(true)}
+                onClick={() => onViewLogs(true, runningGames?.[0]?.id)}
                 title={t("sidebar.viewLiveLogs")}
                 className="flex flex-1 items-center justify-center gap-1.5 rounded-md border border-edge bg-ink-900/50 px-2 py-1.5 text-[11px] text-ink-600 transition hover:border-brass-600/40 hover:text-brass-300"
               >
@@ -334,7 +339,7 @@ export function Sidebar({
               </button>
               {!advancedMode && (
                 <button
-                  onClick={onStop}
+                  onClick={() => onStop(runningGames?.[0]?.id)}
                   title={t("sidebar.stopGame")}
                   className="flex flex-1 items-center justify-center gap-1.5 rounded-md border border-red-500/30 bg-red-500/10 px-2 py-1.5 text-[11px] text-red-300 transition hover:bg-red-500/20"
                 >
@@ -369,5 +374,60 @@ export function Sidebar({
         {footer}
       </div>
     </aside>
+  );
+}
+
+function RunningGames({
+  games,
+  advancedMode,
+  onStop,
+  onViewLogs,
+}: {
+  games: Instance[];
+  advancedMode?: boolean;
+  onStop: (id?: string) => void;
+  onViewLogs: (live: boolean, id?: string) => void;
+}) {
+  const t = useT();
+  return (
+    <div className="rise rounded-lg border border-brass-500/25 bg-ink-900/60 p-2 shadow-[inset_0_0_20px_-12px_var(--color-brass-500)]">
+      <div className="mb-1.5 flex items-center gap-2 px-1">
+        <span className="relative flex h-2 w-2">
+          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brass-400 opacity-60" />
+          <span className="relative inline-flex h-2 w-2 rounded-full bg-brass-400" />
+        </span>
+        <span className="font-mc text-[11px] tracking-wide text-gray-100">
+          {t("sidebar.gamesRunning", { count: games.length })}
+        </span>
+      </div>
+      <div className="flex max-h-40 flex-col gap-1 overflow-y-auto">
+        {games.map((g) => (
+          <div
+            key={g.id}
+            className="group/g flex items-center gap-1.5 rounded-md border border-edge/70 bg-ink-950/40 py-1 pl-2 pr-1"
+          >
+            <span className="min-w-0 flex-1 truncate text-[11px] text-gray-200" title={g.name}>
+              {g.name}
+            </span>
+            <button
+              onClick={() => onViewLogs(true, g.id)}
+              title={t("sidebar.viewLiveLogs")}
+              className="grid h-6 w-6 shrink-0 place-items-center rounded text-ink-600 transition hover:bg-ink-800 hover:text-brass-300"
+            >
+              <ScrollText size={12} />
+            </button>
+            {!advancedMode && (
+              <button
+                onClick={() => onStop(g.id)}
+                title={t("sidebar.stopGame")}
+                className="grid h-6 w-6 shrink-0 place-items-center rounded text-red-300/80 transition hover:bg-red-500/15 hover:text-red-300"
+              >
+                <Square size={10} className="fill-current" />
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
