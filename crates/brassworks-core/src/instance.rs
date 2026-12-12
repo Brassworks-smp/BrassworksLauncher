@@ -419,8 +419,22 @@ impl Instance {
 
     fn load_from(paths: &Paths, id: &str) -> Result<Self> {
         let file = paths.instance_config(id);
-        let bytes = std::fs::read(&file).map_err(|e| CoreError::io(&file, e))?;
-        serde_json::from_slice(&bytes).map_err(|e| CoreError::serde(file.display().to_string(), e))
+        let mut tries = 0;
+        loop {
+            let res = std::fs::read(&file)
+                .map_err(|e| CoreError::io(&file, e))
+                .and_then(|bytes| {
+                    serde_json::from_slice(&bytes)
+                        .map_err(|e| CoreError::serde(file.display().to_string(), e))
+                });
+            match res {
+                Err(_) if tries < 5 && file.exists() => {
+                    tries += 1;
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                res => return res,
+            }
+        }
     }
 
     pub fn save(&self, paths: &Paths) -> Result<()> {
@@ -476,7 +490,10 @@ impl InstanceManager {
             }
             let id = entry.file_name().to_string_lossy().to_string();
             if self.paths.instance_config(&id).exists() {
-                out.push(Instance::load_from(&self.paths, &id)?);
+                match Instance::load_from(&self.paths, &id) {
+                    Ok(inst) => out.push(inst),
+                    Err(e) => eprintln!("skipping instance {id}: {e}"),
+                }
             }
         }
         out.sort_by(|a, b| {
