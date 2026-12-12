@@ -19,6 +19,7 @@
 ## Featured servers
 
 - Added Cobblemon Asteria (`cobblemon.asteria.network`) to the featured servers.
+- Featured servers without their own player-count endpoint now show live status and player count on the Play screen by pinging the server directly.
 - The featured servers list is now updated from the launcher repository at startup. When the online list differs from the built-in one it's used and cached for offline starts, so new servers show up without a launcher update. The built-in list remains the fallback.
 
 ## Packwiz and GitHub rate limits
