@@ -1709,7 +1709,13 @@ export default function Home() {
       )}
 
       {msAuth && (
-        <MicrosoftModal state={msAuth} onClose={() => setMsAuth(null)} />
+        <MicrosoftModal
+          state={msAuth}
+          onClose={() => {
+            api.cancelMicrosoftLogin().catch(() => {});
+            setMsAuth(null);
+          }}
+        />
       )}
       {logView !== null && selectedId && (
         <LogViewer

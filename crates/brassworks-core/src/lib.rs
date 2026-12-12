@@ -712,6 +712,7 @@ impl Launcher {
     pub fn microsoft_login(
         &self,
         on_code: impl FnOnce(MicrosoftCode),
+        cancel: &dyn Fn() -> bool,
     ) -> Result<Account> {
         let auth = Auth::new(auth::AZURE_APP_ID);
         let flow = auth
@@ -725,7 +726,7 @@ impl Launcher {
         });
 
         let mut mc_account = flow
-            .wait()
+            .wait_cancellable(cancel)
             .map_err(|e| CoreError::Auth(format!("{e:?}")))?;
         let _ = mc_account.request_profile();
 

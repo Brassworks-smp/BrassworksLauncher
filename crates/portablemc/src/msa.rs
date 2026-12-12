@@ -114,6 +114,10 @@ impl DeviceCodeFlow {
     }
 
     pub fn wait(&self) -> Result<Account, AuthError> {
+        self.wait_cancellable(&|| false)
+    }
+
+    pub fn wait_cancellable(&self, cancel: &dyn Fn() -> bool) -> Result<Account, AuthError> {
 
         crate::tokio::sync(async move {
 
@@ -123,11 +127,26 @@ impl DeviceCodeFlow {
             };
             
             let interval = Duration::from_secs(self.res.interval as u64);
+            let mut network_errors = 0;
 
             loop {
 
-                tokio::time::sleep(interval).await;
-                match request_ms_token(&self.client, &req, "XboxLive.signin").await? {
+                for _ in 0..interval.as_millis().div_ceil(250).max(1) {
+                    if cancel() {
+                        return Err(AuthError::Cancelled);
+                    }
+                    tokio::time::sleep(Duration::from_millis(250)).await;
+                }
+                let polled = match request_ms_token(&self.client, &req, "XboxLive.signin").await {
+                    Ok(polled) => polled,
+                    Err(_) if network_errors < 5 => {
+                        network_errors += 1;
+                        continue;
+                    }
+                    Err(e) => return Err(e),
+                };
+                network_errors = 0;
+                match polled {
                     Ok(res) => {
 
                         let mut account = request_minecraft_account(&self.client, &res.access_token).await?;
@@ -436,6 +455,8 @@ pub enum AuthError {
     Declined,
     #[error("timed out")]
     TimedOut,
+    #[error("cancelled")]
+    Cancelled,
     #[error("outdated token")]
     OutdatedToken,
     #[error("does not own the game")]

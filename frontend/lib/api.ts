@@ -142,6 +142,9 @@ export const clearMsLoginCookies = (): Promise<void> =>
 export const startMicrosoftLogin = (): Promise<void> =>
   invoke("start_microsoft_login");
 
+export const cancelMicrosoftLogin = (): Promise<void> =>
+  invoke("cancel_microsoft_login");
+
 export const onMicrosoftAuth = (
   cb: (e: AuthEvent) => void,
 ): Promise<UnlistenFn> => listen<AuthEvent>("auth://microsoft", (e) => cb(e.payload));

@@ -454,6 +454,7 @@ pub fn run() {
                 pending_cli: Arc::new(Mutex::new(cold_cli)),
                 pending_open: Arc::new(Mutex::new(cold_open)),
                 frontend_ready: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+                login_gen: Arc::new(std::sync::atomic::AtomicU64::new(0)),
             });
 
             setup_tray(app.handle())?;
@@ -537,6 +538,7 @@ pub fn run() {
             commands::add_offline_account,
             commands::clear_ms_login_cookies,
             commands::start_microsoft_login,
+            commands::cancel_microsoft_login,
             commands::get_running,
             commands::launch,
             commands::stop,

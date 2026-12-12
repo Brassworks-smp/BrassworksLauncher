@@ -232,8 +232,11 @@ pub(crate) fn clear_ms_login_cookies(app: AppHandle) -> CmdResult<()> {
 #[tauri::command]
 pub(crate) fn start_microsoft_login(app: AppHandle, state: State<AppState>) -> CmdResult<()> {
     let launcher = state.launcher.clone();
+    let login_gen = state.login_gen.clone();
+    let attempt = login_gen.fetch_add(1, Ordering::SeqCst) + 1;
     std::thread::spawn(move || {
         let code_app = app.clone();
+        let stale = || login_gen.load(Ordering::SeqCst) != attempt;
         let result = launcher.microsoft_login(|code| {
             let verification_uri = code.verification_uri.clone();
             let user_code = code.user_code.clone();
@@ -242,8 +245,11 @@ pub(crate) fn start_microsoft_login(app: AppHandle, state: State<AppState>) -> C
                 open_ms_login_window(&win_app, verification_uri, user_code)
             });
             let _ = code_app.emit("auth://microsoft", AuthEvent::Code(code));
-        });
+        }, &stale);
 
+        if result.is_err() && stale() {
+            return;
+        }
         if let Some(win) = app.get_webview_window(MS_LOGIN_LABEL) {
             let _ = win.close();
         }
@@ -266,6 +272,14 @@ pub(crate) fn start_microsoft_login(app: AppHandle, state: State<AppState>) -> C
     Ok(())
 }
 
+
+#[tauri::command]
+pub(crate) fn cancel_microsoft_login(app: AppHandle, state: State<AppState>) {
+    state.login_gen.fetch_add(1, Ordering::SeqCst);
+    if let Some(win) = app.get_webview_window(MS_LOGIN_LABEL) {
+        let _ = win.close();
+    }
+}
 
 #[tauri::command]
 pub(crate) fn get_running(state: State<AppState>) -> Vec<String> {

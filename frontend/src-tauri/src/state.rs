@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex};
 
 use brassworks_core::Launcher;
@@ -17,6 +17,7 @@ pub(crate) struct AppState {
     pub(crate) pending_cli: Arc<Mutex<Option<String>>>,
     pub(crate) pending_open: Arc<Mutex<Option<String>>>,
     pub(crate) frontend_ready: Arc<AtomicBool>,
+    pub(crate) login_gen: Arc<AtomicU64>,
 }
 
 impl AppState {
