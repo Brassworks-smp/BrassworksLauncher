@@ -1,3 +1,9 @@
+# 0.10.1
+
+## Fixes
+
+- Fixed instances sometimes disappearing from the Instances page on the first launch after updating to 0.10.0. The featured servers refresh at startup could rewrite instance files while the list was being read, and one half-written file hid every instance. Instance files are now written atomically, an unreadable instance no longer hides the others, and the featured sync can't run twice at once. Your instances were never deleted; restarting brought them back.
+
 # 0.10.0
 
 ## Security
