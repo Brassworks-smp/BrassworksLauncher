@@ -1433,6 +1433,15 @@ pub(crate) async fn delete_instance(state: State<'_, AppState>, instance_id: Str
 }
 
 #[tauri::command]
+pub(crate) async fn decouple_modpack(state: State<'_, AppState>, instance_id: String) -> CmdResult<Instance> {
+    state.ensure_idle(&instance_id)?;
+    let launcher = state.launcher.clone();
+    tauri::async_runtime::spawn_blocking(move || launcher.decouple_modpack(&instance_id).map_err(err))
+        .await
+        .map_err(err)?
+}
+
+#[tauri::command]
 pub(crate) fn set_active_instance(state: State<AppState>, instance_id: String) -> CmdResult<()> {
     state.launcher.set_selected_instance(&instance_id).map_err(err)
 }

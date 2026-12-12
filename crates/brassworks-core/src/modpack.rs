@@ -450,6 +450,44 @@ impl<'a> Modpack<'a> {
         }
     }
 
+    pub fn decouple(&self) -> Result<()> {
+        let game_dir = self.game_dir();
+        let mut user = self.load_user();
+        let mut known: HashSet<String> = user.items.iter().map(|i| i.path.clone()).collect();
+        let managed = self.manifest()?.mods.into_iter().chain(self.base_manifest().mods);
+        for m in managed {
+            let on_disk = game_dir.join(&m.path).exists()
+                || game_dir.join(format!("{}.disabled", m.path)).exists();
+            if !on_disk || !known.insert(m.path.clone()) {
+                continue;
+            }
+            user.items.push(UserItem {
+                name: m.name,
+                filename: m.filename,
+                path: m.path,
+                category: m.category,
+                modrinth_id: m.modrinth_id,
+                modrinth_version: m.modrinth_version,
+                source: m.source,
+                curseforge_id: m.curseforge_id,
+                curseforge_file: m.curseforge_file,
+                version: None,
+                title: None,
+                description: None,
+                icon_url: None,
+            });
+        }
+        self.save_user(&user)?;
+        for path in [
+            self.paths.modpack_manifest(&self.instance_id),
+            self.paths.base_manifest(&self.instance_id),
+            self.paths.base_spec(&self.instance_id),
+        ] {
+            let _ = std::fs::remove_file(path);
+        }
+        Ok(())
+    }
+
     pub fn local_base_spec(&self) -> Option<crate::packs::layered::BaseSpec> {
         let text = std::fs::read_to_string(self.paths.base_spec(&self.instance_id)).ok()?;
         crate::packs::layered::BaseSpec::parse(&text).ok()

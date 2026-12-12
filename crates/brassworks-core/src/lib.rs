@@ -927,6 +927,25 @@ impl Launcher {
     }
 
 
+    pub fn decouple_modpack(&self, instance_id: &str) -> Result<Instance> {
+        let mut instance = self.instances().get(instance_id)?;
+        if instance.featured {
+            return Err(CoreError::Modpack(
+                "Featured servers can't be decoupled from their modpack".to_string(),
+            ));
+        }
+        if matches!(instance.pack, PackSource::None) {
+            return Ok(instance);
+        }
+        self.modpack_for(instance_id).decouple()?;
+        instance.pack = PackSource::None;
+        instance.modpack_locked = false;
+        instance.version_pinned = false;
+        instance.unsup_public_key = None;
+        self.instances().update(&instance)?;
+        Ok(instance)
+    }
+
     pub fn delete_instance(&self, instance_id: &str) -> Result<()> {
         self.instances().delete(instance_id)
     }
