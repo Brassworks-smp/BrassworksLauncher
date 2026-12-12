@@ -152,6 +152,43 @@ pub struct ShareDiffEntry {
     pub status: String,
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct PackwizPackInfo {
+    pub name: String,
+    pub author: String,
+    pub version: String,
+    pub minecraft: Option<String>,
+    pub icon: Option<String>,
+    pub base: Option<packs::layered::BasePack>,
+}
+
+fn clean_share(mut s: PackwizShare) -> Result<PackwizShare> {
+    let opt = |v: Option<String>| v.map(|x| x.trim().to_string()).filter(|x| !x.is_empty());
+    s.pack_url = s.pack_url.trim().to_string();
+    if !(s.pack_url.starts_with("https://") || s.pack_url.starts_with("http://"))
+        || !s.pack_url.ends_with(".toml")
+    {
+        return Err(CoreError::Modpack(
+            "the pack URL must be an http(s) link to a pack.toml".to_string(),
+        ));
+    }
+    s.name = opt(s.name);
+    s.description = opt(s.description);
+    s.shared_by = opt(s.shared_by);
+    s.icon = opt(s.icon);
+    s.banner = opt(s.banner);
+    s.signing_key = opt(s.signing_key);
+    s.news_url = opt(s.news_url);
+    s.playercount_url = opt(s.playercount_url);
+    s.jvm_args = s.jvm_args.filter(|a| !a.is_empty());
+    if let (Some(min), Some(max)) = (s.min_memory_mb, s.max_memory_mb) {
+        if min > max {
+            return Err(CoreError::Modpack("minimum memory is above the maximum".to_string()));
+        }
+    }
+    Ok(s)
+}
+
 fn install_link(s: &PackwizShare) -> Result<String> {
     let mut url = reqwest::Url::parse(SHARE_INSTALL_BASE)
         .map_err(|e| CoreError::Modpack(e.to_string()))?;
@@ -3211,6 +3248,40 @@ impl Launcher {
             .into_iter()
             .find(|c| c.id == share.config_id);
         Ok(self.pack_share_descriptor(instance, &share.pack_url, config.as_ref()))
+    }
+
+    pub fn packwiz_pack_info(&self, pack_url: &str) -> Result<PackwizPackInfo> {
+        let url = pack_url.trim();
+        let installer = packwiz::Installer::new();
+        let pack = installer
+            .fetch_pack(url)
+            .map_err(|e| CoreError::Modpack(format!("couldn't read pack.toml: {e}")))?;
+        let base = installer
+            .fetch_extension(url, packs::layered::FILE)
+            .ok()
+            .flatten()
+            .and_then(|t| packs::layered::BaseSpec::parse(&t).ok())
+            .map(|s| s.base);
+        Ok(PackwizPackInfo {
+            name: pack.name,
+            author: pack.author,
+            version: pack.version,
+            minecraft: pack.versions.minecraft,
+            icon: installer.find_pack_icon(url),
+            base,
+        })
+    }
+
+    pub fn packwiz_share_link(&self, share: PackwizShare) -> Result<String> {
+        install_link(&clean_share(share)?)
+    }
+
+    pub fn save_packwiz_share(&self, share: PackwizShare) -> Result<String> {
+        let share = clean_share(share)?;
+        let json =
+            serde_json::to_vec_pretty(&share).map_err(|e| CoreError::serde("packwiz share", e))?;
+        let stem = share.name.clone().unwrap_or_else(|| "modpack".to_string());
+        self.write_download_file(&stem, "packwiz", &json)
     }
 
     pub fn share_link(&self, instance_id: &str) -> Result<String> {

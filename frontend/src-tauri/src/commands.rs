@@ -2832,6 +2832,33 @@ pub(crate) async fn share_pending_changes(
 }
 
 #[tauri::command]
+pub(crate) async fn packwiz_pack_info(
+    state: State<'_, AppState>,
+    pack_url: String,
+) -> CmdResult<brassworks_core::PackwizPackInfo> {
+    let launcher = state.launcher.clone();
+    tauri::async_runtime::spawn_blocking(move || launcher.packwiz_pack_info(&pack_url).map_err(err))
+        .await
+        .map_err(err)?
+}
+
+#[tauri::command]
+pub(crate) fn packwiz_share_link(state: State<AppState>, share: PackwizShare) -> CmdResult<String> {
+    state.launcher.packwiz_share_link(share).map_err(err)
+}
+
+#[tauri::command]
+pub(crate) async fn save_packwiz_share(
+    state: State<'_, AppState>,
+    share: PackwizShare,
+) -> CmdResult<String> {
+    let launcher = state.launcher.clone();
+    tauri::async_runtime::spawn_blocking(move || launcher.save_packwiz_share(share).map_err(err))
+        .await
+        .map_err(err)?
+}
+
+#[tauri::command]
 pub(crate) fn instance_base_pack(
     state: State<AppState>,
     instance_id: String,
