@@ -326,9 +326,9 @@ impl Instance {
             logo: fp.logo.clone(),
             modpack_locked: fp.locked_default,
             news_url: fp.news_url.clone(),
-            playercount_url: fp.playercount_url.clone(),
+            playercount_url: fp.player_count_target(),
             show_news: fp.news_url.is_some(),
-            show_playercount: fp.playercount_url.is_some(),
+            show_playercount: fp.player_count_target().is_some(),
             created_at: Utc::now(),
             last_played: None,
             playtime_seconds: 0,
@@ -567,7 +567,11 @@ impl InstanceManager {
                     inst.banner = fp.banner.clone();
                     inst.logo = fp.logo.clone();
                     inst.news_url = fp.news_url.clone();
-                    inst.playercount_url = fp.playercount_url.clone();
+                    let target = fp.player_count_target();
+                    if inst.playercount_url.is_none() && target.is_some() {
+                        inst.show_playercount = true;
+                    }
+                    inst.playercount_url = target;
                     self.update(&inst)?;
                 }
                 Err(CoreError::InstanceNotFound(_)) => {

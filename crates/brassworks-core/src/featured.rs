@@ -51,6 +51,15 @@ pub struct FeaturedServer {
     pub ip: String,
 }
 
+impl FeaturedPack {
+    pub fn player_count_target(&self) -> Option<String> {
+        self.playercount_url
+            .clone()
+            .filter(|u| !u.trim().is_empty())
+            .or_else(|| self.server.as_ref().map(|s| s.ip.trim().to_string()).filter(|ip| !ip.is_empty()))
+    }
+}
+
 fn default_true() -> bool {
     true
 }
@@ -133,6 +142,15 @@ mod tests {
         assert!(packs.iter().any(|f| f.id == "brassworks"));
         let bw = packs.iter().find(|f| f.id == "brassworks").unwrap();
         assert!(bw.pack_url.contains("pack.toml"));
+    }
+
+    #[test]
+    fn player_count_falls_back_to_server() {
+        let packs = embedded();
+        let asteria = packs.iter().find(|f| f.id == "cobblemon-asteria").unwrap();
+        assert_eq!(asteria.player_count_target().as_deref(), Some("cobblemon.asteria.network"));
+        let bw = packs.iter().find(|f| f.id == "brassworks").unwrap();
+        assert!(bw.player_count_target().unwrap().starts_with("https://"));
     }
 
     #[test]
