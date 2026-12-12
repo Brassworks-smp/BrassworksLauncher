@@ -74,6 +74,13 @@ jobs:
           flatpak build-bundle repo \
             "brassworks-launcher_${{ needs.meta.outputs.version }}_amd64.flatpak" \
             com.brassworks.launcher
+      - name: Check libraries resolve
+        working-directory: packaging/flatpak
+        run: |
+          flatpak install --user -y --noninteractive --bundle ./*.flatpak
+          flatpak run --command=/lib64/ld-linux-x86-64.so.2 com.brassworks.launcher \
+            --list /app/bin/brassworks-launcher | tee ldd.txt
+          ! grep "not found" ldd.txt
       - uses: actions/upload-artifact@v4
         with:
           name: pkg-flatpak
@@ -97,6 +104,12 @@ jobs:
           sudo -u builder bash packaging/aur/update.sh "${{ needs.meta.outputs.version }}"
           cd packaging/aur
           sudo -u builder makepkg -f --nodeps
+      - name: Install and check libraries resolve
+        run: |
+          pacman -U --noconfirm packaging/aur/*.pkg.tar.zst
+          ldd /usr/bin/brassworks-launcher | tee ldd.txt
+          ! grep "not found" ldd.txt
+          command -v bwrap xdg-dbus-proxy
       - uses: actions/upload-artifact@v4
         with:
           name: pkg-pacman
@@ -116,6 +129,12 @@ jobs:
           SNAP_VERSION: ${{ needs.meta.outputs.version }}
         with:
           path: packaging/snap
+      - name: Install and check libraries resolve
+        run: |
+          sudo snap install --dangerous "${{ steps.snapbuild.outputs.snap }}"
+          sudo snap run --shell brassworks-launcher -c \
+            'ldd "$SNAP/usr/bin/brassworks-launcher"' | tee ldd.txt
+          ! grep "not found" ldd.txt
       - name: Collect .snap
         run: |
           mkdir -p out
