@@ -130,7 +130,7 @@ pub fn save(paths: &Paths, config: &GlobalFilesConfig) -> Result<()> {
     }
     let bytes = serde_json::to_vec_pretty(config)
         .map_err(|error| CoreError::serde("global files config", error))?;
-    std::fs::write(&path, bytes).map_err(|error| CoreError::io(&path, error))
+    crate::write_atomic(&path, &bytes)
 }
 
 pub fn profile_id(name: &str) -> String {

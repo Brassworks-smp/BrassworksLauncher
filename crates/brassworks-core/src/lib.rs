@@ -3787,9 +3787,14 @@ where
     T: serde::de::DeserializeOwned + Default,
 {
     match std::fs::read(path) {
-        Ok(bytes) => {
-            serde_json::from_slice(&bytes).map_err(|e| CoreError::serde(what, e))
-        }
+        Ok(bytes) => match serde_json::from_slice(&bytes) {
+            Ok(v) => Ok(v),
+            Err(e) => {
+                eprintln!("{what} file is corrupt ({e}), starting fresh");
+                let _ = std::fs::rename(path, path.with_extension("json.corrupt"));
+                Ok(T::default())
+            }
+        },
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(T::default()),
         Err(e) => Err(CoreError::io(path, e)),
     }
@@ -3810,7 +3815,28 @@ fn write_json<T: serde::Serialize>(
         std::fs::create_dir_all(parent).map_err(|e| CoreError::io(parent, e))?;
     }
     let json = serde_json::to_vec_pretty(value).map_err(|e| CoreError::serde(what, e))?;
-    std::fs::write(path, json).map_err(|e| CoreError::io(path, e))
+    write_atomic(path, &json)
+}
+
+pub(crate) fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> Result<()> {
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(".tmp");
+    let tmp = std::path::PathBuf::from(tmp);
+    std::fs::write(&tmp, bytes).map_err(|e| CoreError::io(&tmp, e))?;
+    let mut tries = 0;
+    loop {
+        match std::fs::rename(&tmp, path) {
+            Ok(()) => return Ok(()),
+            Err(_) if tries < 20 => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            }
+            Err(e) => {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(CoreError::io(path, e));
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, serde::Serialize)]
@@ -3853,6 +3879,25 @@ fn unique_folder_id(settings: &LauncherSettings, name: &str) -> String {
         n += 1;
     }
     id
+}
+
+#[cfg(test)]
+mod json_store_tests {
+    use super::{read_json_or_default, write_json, LauncherSettings};
+
+    #[test]
+    fn corrupt_file_is_moved_aside() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, b"{\"theme\": ").unwrap();
+        let s: LauncherSettings = read_json_or_default(&path, "settings").unwrap();
+        assert_eq!(s.theme, LauncherSettings::default().theme);
+        assert!(dir.path().join("settings.json.corrupt").exists());
+        write_json(&path, &s, "settings").unwrap();
+        let back: LauncherSettings = read_json_or_default(&path, "settings").unwrap();
+        assert_eq!(back.theme, s.theme);
+        assert!(!dir.path().join("settings.json.tmp").exists());
+    }
 }
 
 #[cfg(test)]
