@@ -129,7 +129,7 @@ impl Default for LauncherSettings {
 
             record_playtime: true,
             show_playtime: true,
-            sandbox: true,
+            sandbox: false,
             playtime_in_hours: false,
 
             discord_rpc: true,

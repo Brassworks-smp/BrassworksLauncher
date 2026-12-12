@@ -131,6 +131,23 @@ const JavaControl: FC<ControlProps> = ({ instance, patch }) => {
   );
 };
 
+const SandboxControl: FC<ControlProps> = ({ instance, patch, settings }) => {
+  const t = useT();
+  const on = t("instanceSettings.sandbox.on");
+  const off = t("instanceSettings.sandbox.off");
+  return (
+    <Select
+      value={instance.sandbox === null ? "default" : instance.sandbox ? "on" : "off"}
+      onChange={(v) => patch({ sandbox: v === "default" ? null : v === "on" })}
+      options={[
+        { value: "default", label: t("instanceSettings.sandbox.default", { state: settings.sandbox ? on : off }) },
+        { value: "on", label: on },
+        { value: "off", label: off },
+      ]}
+    />
+  );
+};
+
 const ResolutionControl: FC<ControlProps> = ({ instance, patch }) => (
   <div className="flex items-center gap-2">
     <NumberField
@@ -464,6 +481,7 @@ const isPackwiz = (i: Instance) => i.pack.kind === "packwiz";
 export const PINNABLE_SETTINGS: PinnableSetting[] = [
   { id: "max_memory", tkey: "instanceSettings.memory.title", applies: () => true, Control: MemoryControl },
   { id: "java", tkey: "instanceSettings.java.title", applies: () => true, Control: JavaControl },
+  { id: "sandbox", tkey: "instanceSettings.sandbox.title", applies: () => true, Control: SandboxControl },
   { id: "resolution", tkey: "settings.window.size", applies: () => true, Control: ResolutionControl },
   { id: "modpack_actions", tkey: "instanceSettings.modpack.title", applies: managed, Control: ModpackActionsControl },
   { id: "branch", tkey: "addInstance.branch", applies: isPackwiz, Control: BranchControl },
