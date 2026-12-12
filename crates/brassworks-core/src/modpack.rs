@@ -186,6 +186,7 @@ pub struct Modpack<'a> {
     /// every flavor variant on disk so toggling a flavor never drops mods out of
     /// the pack they publish.
     host: bool,
+    base_pack: Option<PackSource>,
 }
 
 pub fn optional_choice(selection: &Option<Vec<String>>) -> OptionalChoice {
@@ -218,6 +219,7 @@ impl<'a> Modpack<'a> {
             public_key: None,
             concurrency: packwiz::DEFAULT_CONCURRENCY,
             host: false,
+            base_pack: None,
         }
     }
 
@@ -239,6 +241,12 @@ impl<'a> Modpack<'a> {
             public_key: instance.unsup_public_key.clone().filter(|k| !k.trim().is_empty()),
             concurrency: packwiz::DEFAULT_CONCURRENCY,
             host: instance.share.is_some(),
+            base_pack: match &instance.pack {
+                PackSource::Curseforge { .. } | PackSource::Modrinth { project_id: Some(_), .. } => {
+                    Some(instance.pack.clone())
+                }
+                _ => None,
+            },
         }
     }
 
@@ -442,6 +450,41 @@ impl<'a> Modpack<'a> {
         }
     }
 
+    pub fn local_base_spec(&self) -> Option<crate::packs::layered::BaseSpec> {
+        let text = std::fs::read_to_string(self.paths.base_spec(&self.instance_id)).ok()?;
+        crate::packs::layered::BaseSpec::parse(&text).ok()
+    }
+
+    fn share_base(&self) -> Option<(crate::packs::layered::BaseSpec, Manifest)> {
+        use crate::packs::layered::BaseSpec;
+        if let Some(pack) = &self.base_pack {
+            let manifest = self.manifest().ok()?;
+            if manifest.pack_version.is_empty() {
+                return None;
+            }
+            let name = match pack {
+                PackSource::Curseforge { project_id, .. } => self
+                    .curseforge()
+                    .ok()
+                    .and_then(|cf| cf.project(project_id))
+                    .map(|p| p.title),
+                PackSource::Modrinth { project_id: Some(id), .. } => self
+                    .installer()
+                    .modrinth(self.paths.modrinth_cache_dir())
+                    .project(id)
+                    .map(|p| p.title),
+                _ => None,
+            };
+            let mut spec = BaseSpec::from_pack(pack, name)?;
+            spec.base.version = manifest.pack_version.clone();
+            return Some((spec, manifest));
+        }
+        if self.has_packwiz() && self.paths.base_manifest(&self.instance_id).exists() {
+            return Some((self.local_base_spec()?, self.base_manifest()));
+        }
+        None
+    }
+
     fn base_manifest(&self) -> Manifest {
         Manifest::load(&self.paths.base_manifest(&self.instance_id)).unwrap_or_default()
     }
@@ -463,6 +506,7 @@ impl<'a> Modpack<'a> {
                     layered::remove_base(&self.game_dir(), &self.base_manifest(), overlay);
                     let _ = std::fs::remove_file(&base_path);
                 }
+                let _ = std::fs::remove_file(self.paths.base_spec(&self.instance_id));
                 return Ok(());
             }
         };
@@ -495,6 +539,7 @@ impl<'a> Modpack<'a> {
         let mut base = self.base_manifest();
         base.index_hash = key;
         base.save(&base_path)?;
+        crate::write_atomic(&self.paths.base_spec(&self.instance_id), spec.to_toml().as_bytes())?;
         if let Some(mc) = overlay.minecraft_version.as_deref() {
             if !res.minecraft_version.is_empty() && mc != res.minecraft_version {
                 return Err(CoreError::Modpack(format!(
@@ -522,6 +567,7 @@ impl<'a> Modpack<'a> {
         }
         let _ = std::fs::remove_file(self.paths.modpack_manifest(&self.instance_id));
         let _ = std::fs::remove_file(self.paths.base_manifest(&self.instance_id));
+        let _ = std::fs::remove_file(self.paths.base_spec(&self.instance_id));
         self.sync(true, cancel, progress)
     }
 
@@ -1788,7 +1834,27 @@ impl<'a> Modpack<'a> {
         icon: Option<Vec<u8>>,
         opts: &ExportOpts,
     ) -> Result<PackBuildOutput> {
-        let (mods, files, pmeta) = self.build_export_inputs(meta, selection, opts);
+        let (mut mods, mut files, pmeta) = self.build_export_inputs(meta, selection, opts);
+        let mut extra: Vec<(String, Vec<u8>)> = Vec::new();
+        if let Some((mut spec, base)) = self.share_base() {
+            let inherited = |rel: &str, bytes: &[u8]| {
+                base.files
+                    .get(rel)
+                    .is_some_and(|r| r.hash.eq_ignore_ascii_case(&packwiz::sha512_hex(bytes)))
+            };
+            mods.retain(|m| !inherited(&format!("{}/{}", m.category, m.filename), &m.bytes));
+            files.retain(|f| !inherited(&f.rel_path, &f.bytes));
+            let game_dir = self.game_dir();
+            for rel in base.files.keys() {
+                let gone = packwiz::safe_join(&game_dir, rel).is_some_and(|p| !p.exists());
+                if gone && !spec.base.remove.iter().any(|r| crate::packs::glob_match(r, rel)) {
+                    spec.base.remove.push(rel.clone());
+                }
+            }
+            spec.base.remove.sort();
+            extra.push((crate::packs::layered::FILE.to_string(), spec.to_toml().into_bytes()));
+            extra.push((".packwizignore".to_string(), format!("{}\n", crate::packs::layered::FILE).into_bytes()));
+        }
         let embedded: Vec<String> = mods
             .iter()
             .filter(|m| matches!(m.source, packwiz::export::ModSource::Embed))
@@ -1810,6 +1876,8 @@ impl<'a> Modpack<'a> {
             packwiz::export::pack_files(&pmeta, &mods, &files, icon.as_deref())
         }
         .map_err(|e| CoreError::Modpack(format!("pack files: {e}")))?;
+        let mut entries = entries;
+        entries.extend(extra);
 
         let index_hash = entries
             .iter()

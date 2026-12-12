@@ -45,6 +45,10 @@ impl Paths {
         self.instance_dir(id).join("assets")
     }
 
+    pub fn base_spec(&self, id: &str) -> PathBuf {
+        self.instance_dir(id).join("base-spec.toml")
+    }
+
     pub fn base_manifest(&self, id: &str) -> PathBuf {
         self.instance_dir(id).join("base.json")
     }

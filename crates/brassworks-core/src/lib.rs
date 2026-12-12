@@ -2774,6 +2774,9 @@ impl Launcher {
             ));
         }
         let provider = instance.share.as_ref().map(|s| s.provider).unwrap_or(provider);
+        if matches!(instance.pack, PackSource::Curseforge { .. } | PackSource::Modrinth { .. }) {
+            instance.version_pinned = true;
+        }
         let f = forge::get(provider);
         let token = self.require_forge_token(provider)?;
         let user_login = f.verify_token(&token)?;
