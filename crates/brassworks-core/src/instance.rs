@@ -581,6 +581,8 @@ impl InstanceManager {
     }
 
     pub fn ensure_featured(&self) -> Result<()> {
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let featured = crate::featured::featured_packs();
         let featured_ids: std::collections::HashSet<&str> =
             featured.iter().map(|fp| fp.id.as_str()).collect();
