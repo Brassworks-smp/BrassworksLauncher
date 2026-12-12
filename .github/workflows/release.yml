@@ -153,3 +153,15 @@ jobs:
           prerelease: false
           includeUpdaterJson: true
           args: ${{ matrix.args }}
+
+  updater:
+    name: Merge updater manifest
+    needs: [create_tag, build]
+    if: ${{ !cancelled() && needs.create_tag.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rebuild latest.json from release signatures
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/scripts/updater_json.py "${{ needs.create_tag.outputs.tag }}"
