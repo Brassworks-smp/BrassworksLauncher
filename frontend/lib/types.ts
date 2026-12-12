@@ -22,6 +22,7 @@ export interface Instance {
   java_path: string | null;
   java_policy: string | null;
   sandbox: boolean | null;
+  version_pinned?: boolean;
   extra_jvm_args: string[];
   resolution: [number, number] | null;
   pre_launch_command: string | null;

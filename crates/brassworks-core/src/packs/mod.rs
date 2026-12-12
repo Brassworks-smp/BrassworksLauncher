@@ -538,6 +538,82 @@ pub fn optional_set(selection: &Option<Vec<String>>) -> OptionalSet {
     selection.iter().flatten().cloned().collect()
 }
 
+pub(crate) fn optional_key(optional: &OptionalSet) -> String {
+    let mut ids: Vec<&str> = optional.iter().map(String::as_str).collect();
+    ids.sort_unstable();
+    ids.join("\n")
+}
+
+pub fn pinned_version(pack: &PackSource) -> Option<&str> {
+    match pack {
+        PackSource::Modrinth { version_id, .. } => Some(version_id),
+        PackSource::Curseforge { file_id, .. } => Some(file_id),
+        _ => None,
+    }
+}
+
+pub fn with_version(pack: &PackSource, version: &str) -> PackSource {
+    match pack {
+        PackSource::Modrinth { project_id, .. } => PackSource::Modrinth {
+            project_id: project_id.clone(),
+            version_id: version.to_string(),
+        },
+        PackSource::Curseforge { project_id, .. } => PackSource::Curseforge {
+            project_id: project_id.clone(),
+            file_id: version.to_string(),
+        },
+        other => other.clone(),
+    }
+}
+
+pub fn latest_version(
+    pack: &PackSource,
+    minecraft_version: &str,
+    modrinth: &Modrinth,
+    cf: &Curseforge,
+) -> Result<Option<String>> {
+    let mut versions = match pack {
+        PackSource::Modrinth { project_id: Some(project_id), .. } => modrinth.project_versions(project_id)?,
+        PackSource::Curseforge { project_id, .. } => {
+            let mut files = cf.project_files(project_id)?;
+            files.sort_by_key(|v| std::cmp::Reverse(v.version_id.parse::<u64>().unwrap_or(0)));
+            files
+        }
+        _ => return Ok(None),
+    };
+    versions.retain(|v| v.game_versions.is_empty() || v.game_versions.iter().any(|g| g == minecraft_version));
+    Ok(versions.into_iter().next().map(|v| v.version_id))
+}
+
+pub fn pack_api_url(pack: &PackSource) -> Option<&'static str> {
+    match pack {
+        PackSource::Modrinth { .. } => Some("https://api.modrinth.com/"),
+        PackSource::Curseforge { .. } => Some("https://api.curseforge.com/"),
+        _ => None,
+    }
+}
+
+pub(crate) const MANUAL_REASON: &str = "manual download required (author disabled third-party downloads)";
+
+pub fn is_installed(paths: &Paths, instance_id: &str, version_id: &str, optional: &OptionalSet) -> bool {
+    let Ok(manifest) = Manifest::load(&paths.modpack_manifest(instance_id)) else {
+        return false;
+    };
+    if manifest.pack_version.is_empty()
+        || manifest.pack_version != version_id
+        || manifest.failures.iter().any(|f| f.reason != MANUAL_REASON)
+        || manifest.failed.len() != manifest.failures.len()
+        || manifest.index_hash != optional_key(optional)
+    {
+        return false;
+    }
+    let game = paths.instance_game_dir(instance_id);
+    manifest
+        .files
+        .keys()
+        .all(|p| game.join(p).exists() || game.join(format!("{p}.disabled")).exists())
+}
+
 pub fn inspect_bytes(
     source: &str,
     bytes: Vec<u8>,
@@ -720,6 +796,40 @@ fn cleanup_stale(game_dir: &Path, old: &Manifest, new: &Manifest) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn installed_check_needs_same_version_options_and_files() {
+        let root = std::env::temp_dir().join(format!("bw-installed-{}", std::process::id()));
+        let paths = Paths::with_root(&root);
+        let game = paths.instance_game_dir("p");
+        std::fs::create_dir_all(game.join("mods")).unwrap();
+        std::fs::write(game.join("mods/a.jar"), b"a").unwrap();
+        std::fs::write(game.join("mods/b.jar.disabled"), b"b").unwrap();
+        let mut optional = OptionalSet::new();
+        optional.insert("x".into());
+        let mut m = Manifest { pack_version: "42".into(), complete: true, index_hash: optional_key(&optional), ..Manifest::default() };
+        for f in ["mods/a.jar", "mods/b.jar"] {
+            m.files.insert(f.into(), FileRecord { hash: String::new(), hash_format: "sha1".into() });
+        }
+        std::fs::create_dir_all(paths.modpack_manifest("p").parent().unwrap()).unwrap();
+        m.save(&paths.modpack_manifest("p")).unwrap();
+
+        assert!(is_installed(&paths, "p", "42", &optional));
+        m.failed = vec!["mods/c.jar".into()];
+        m.failures = vec![packwiz::FileFailure { path: "mods/c.jar".into(), reason: MANUAL_REASON.into() }];
+        m.save(&paths.modpack_manifest("p")).unwrap();
+        assert!(is_installed(&paths, "p", "42", &optional));
+        m.failures[0].reason = "timed out".into();
+        m.save(&paths.modpack_manifest("p")).unwrap();
+        assert!(!is_installed(&paths, "p", "42", &optional));
+        m.failures[0].reason = MANUAL_REASON.into();
+        m.save(&paths.modpack_manifest("p")).unwrap();
+        assert!(!is_installed(&paths, "p", "43", &optional));
+        assert!(!is_installed(&paths, "p", "42", &OptionalSet::new()));
+        std::fs::remove_file(game.join("mods/a.jar")).unwrap();
+        assert!(!is_installed(&paths, "p", "42", &optional));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn normalizes_browser_renamed_files() {

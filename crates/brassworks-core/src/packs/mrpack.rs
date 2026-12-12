@@ -151,6 +151,7 @@ pub fn install_bytes(
 
     let mut manifest = Manifest {
         pack_version: version_id.to_string(),
+        index_hash: super::optional_key(optional),
         minecraft_version: Some(mc.clone()),
         ..Manifest::default()
     };

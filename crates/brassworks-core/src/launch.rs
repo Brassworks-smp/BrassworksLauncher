@@ -314,17 +314,22 @@ pub fn launch_instance(
 
     let instance_id = req.instance.id.clone();
 
+    let mut updated_instance = None;
     let neoforge_override = match &req.instance.pack {
         PackSource::Packwiz { url, .. } => {
             sync_packwiz(&req, &instance_id, url, cancel, on_progress)?
         }
         PackSource::Modrinth { .. } | PackSource::Curseforge { .. } => {
             if req.instance.modpack_locked {
-                sync_thirdparty(&req, &instance_id, cancel, on_progress)?;
+                updated_instance = sync_thirdparty(&req, &instance_id, cancel, on_progress)?;
             }
             None
         }
         PackSource::None => None,
+    };
+    let req = match &updated_instance {
+        Some(instance) => LaunchRequest { instance, ..req },
+        None => req,
     };
 
     if req.settings.global_files_enabled {
@@ -647,7 +652,7 @@ fn sync_thirdparty(
     instance_id: &str,
     cancel: &dyn Fn() -> bool,
     on_progress: &mut ProgressSink,
-) -> Result<()> {
+) -> Result<Option<Instance>> {
     use packwiz::Installer;
 
     let installer = Installer::new();
@@ -660,6 +665,41 @@ fn sync_thirdparty(
         .unwrap_or_else(|| crate::modpack::DEFAULT_CURSEFORGE_API_KEY.to_string());
     let cf = installer.curseforge(req.paths.curseforge_cache_dir(), cf_key);
 
+    let optional = crate::packs::optional_set(&req.instance.optional_mods);
+    let pinned = crate::packs::pinned_version(&req.instance.pack).unwrap_or_default().to_string();
+    let installed = crate::packs::is_installed(req.paths, instance_id, &pinned, &optional);
+    let online = crate::packs::pack_api_url(&req.instance.pack).is_none_or(crate::net::reachable);
+    let mut pack = req.instance.pack.clone();
+
+    if !online {
+        if installed {
+            (on_progress)(LaunchProgress::new(instance_id, LaunchStage::CheckingUpdates, "No internet connection, launching the installed version"));
+            return Ok(None);
+        }
+        return Err(CoreError::Modpack("No internet connection. The modpack has to be downloaded once before it can be played offline.".into()));
+    }
+
+    if !req.instance.version_pinned {
+        (on_progress)(LaunchProgress::new(instance_id, LaunchStage::CheckingUpdates, "Checking for modpack updates"));
+        match crate::packs::latest_version(&pack, &req.instance.minecraft_version, &modrinth, &cf) {
+            Ok(Some(latest)) if latest != pinned => {
+                (on_progress)(LaunchProgress::new(instance_id, LaunchStage::CheckingUpdates, "Modpack update found"));
+                pack = crate::packs::with_version(&pack, &latest);
+            }
+            Ok(_) => {}
+            Err(e) if installed => {
+                (on_progress)(LaunchProgress::new(instance_id, LaunchStage::CheckingUpdates, format!("Couldn't check for updates ({e}), launching the installed version")));
+                return Ok(None);
+            }
+            Err(e) => return Err(e.into()),
+        }
+    }
+
+    if pack == req.instance.pack && installed {
+        (on_progress)(LaunchProgress::new(instance_id, LaunchStage::SyncingModpack, "Modpack up to date"));
+        return Ok(None);
+    }
+
     let mut sink = |sp: packwiz::SyncProgress| {
         let stage = match sp.stage {
             packwiz::SyncStage::Fetching => LaunchStage::CheckingUpdates,
@@ -671,12 +711,10 @@ fn sync_thirdparty(
         }
         (on_progress)(p);
     };
-
-    let optional = crate::packs::optional_set(&req.instance.optional_mods);
-    crate::packs::sync_pack(
+    let res = crate::packs::sync_pack(
         req.paths,
         instance_id,
-        &req.instance.pack,
+        &pack,
         &optional,
         req.settings.download_concurrency,
         &modrinth,
@@ -684,7 +722,16 @@ fn sync_thirdparty(
         cancel,
         &mut sink,
     )?;
-    Ok(())
+    if pack == req.instance.pack {
+        return Ok(None);
+    }
+    let mut updated = req.instance.clone();
+    updated.pack = pack;
+    updated.minecraft_version = res.minecraft_version;
+    updated.loader = res.loader;
+    updated.loader_version = res.loader_version.map(LoaderVersion::Exact).unwrap_or(LoaderVersion::Stable);
+    crate::instance::InstanceManager::new(req.paths.clone()).update(&updated)?;
+    Ok(Some(updated))
 }
 
 fn sync_packwiz(

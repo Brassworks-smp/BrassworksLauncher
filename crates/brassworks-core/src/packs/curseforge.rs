@@ -243,6 +243,7 @@ pub fn install_bytes(
 
     let mut manifest = Manifest {
         pack_version: file_id.to_string(),
+        index_hash: super::optional_key(optional),
         minecraft_version: Some(mc.clone()),
         ..Manifest::default()
     };
@@ -319,7 +320,7 @@ pub fn install_bytes(
                     Err(_) if skipped.contains(&rel) => CfOutcome::Skipped,
                     Err(_) => CfOutcome::Failed {
                         id: rel,
-                        reason: "manual download required (author disabled third-party downloads)"
+                        reason: super::MANUAL_REASON
                             .to_string(),
                     },
                 };

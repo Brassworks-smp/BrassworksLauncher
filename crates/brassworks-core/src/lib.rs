@@ -786,7 +786,7 @@ impl Launcher {
             on_progress,
         )?;
 
-        let mut updated = instance;
+        let mut updated = self.instances().get(instance_id).unwrap_or(instance);
         updated.last_played = Some(chrono::Utc::now());
         let _ = self.instances().update(&updated);
 
@@ -1878,6 +1878,12 @@ impl Launcher {
         }
         let modrinth = self.modrinth_client();
         let cf = self.cf_client();
+        if let Some(vid) = version_id {
+            let latest = packs::latest_version(&instance.pack, &instance.minecraft_version, &modrinth, &cf)
+                .ok()
+                .flatten();
+            instance.version_pinned = latest.as_deref().is_some_and(|l| l != vid);
+        }
         let optional = packs::optional_set(&instance.optional_mods);
         let res = packs::sync_pack(
             &self.paths,
