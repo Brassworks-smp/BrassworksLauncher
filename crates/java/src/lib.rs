@@ -61,7 +61,9 @@ pub fn ensure_runtime(jvm_dir: &Path, major: u32) -> Result<PathBuf, String> {
         archs.push("x64");
     }
 
-    let dest_dir = jvm_dir.join(format!("temurin-{major}"));
+    let final_dir = jvm_dir.join(format!("temurin-{major}"));
+    let dest_dir = jvm_dir.join(format!(".temurin-{major}.partial"));
+    let _ = std::fs::remove_dir_all(&dest_dir);
     std::fs::create_dir_all(&dest_dir).map_err(|e| e.to_string())?;
 
     let client = reqwest::blocking::Client::builder()
@@ -96,7 +98,10 @@ pub fn ensure_runtime(jvm_dir: &Path, major: u32) -> Result<PathBuf, String> {
         extract_tar_gz(&bytes, &dest_dir)?;
     }
 
-    find_java_exe(&dest_dir).ok_or_else(|| "java executable not found after extraction".to_string())
+    find_java_exe(&dest_dir).ok_or_else(|| "java executable not found after extraction".to_string())?;
+    let _ = std::fs::remove_dir_all(&final_dir);
+    std::fs::rename(&dest_dir, &final_dir).map_err(|e| e.to_string())?;
+    find_java_exe(&final_dir).ok_or_else(|| "java executable not found after extraction".to_string())
 }
 
 fn adoptium_os() -> (&'static str, &'static str) {
@@ -244,7 +249,7 @@ pub fn list_runtimes(jvm_dir: &Path) -> Vec<JavaInstall> {
     };
     for entry in read.flatten() {
         let dir = entry.path();
-        if !dir.is_dir() {
+        if !dir.is_dir() || entry.file_name().to_string_lossy().starts_with('.') {
             continue;
         }
         if let Some(exe) = find_java_exe(&dir) {
