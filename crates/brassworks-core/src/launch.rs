@@ -599,9 +599,16 @@ fn resolve_java(req: &LaunchRequest, handler: &mut ProgressHandler) -> Option<Pa
     if effective != "auto" {
         return None;
     }
-    let major = required_java_major(&req.instance.minecraft_version);
+    let major = local_required_major(req.paths, &req.instance.minecraft_version)
+        .unwrap_or_else(|| required_java_major(&req.instance.minecraft_version));
     handler.stage(LaunchStage::PreparingJvm, format!("Preparing Java {major}"));
     java::ensure_runtime(&req.paths.jvm_dir(), major).ok()
+}
+
+fn local_required_major(paths: &Paths, mc_version: &str) -> Option<u32> {
+    let file = paths.shared_dir().join("versions").join(mc_version).join(format!("{mc_version}.json"));
+    let version: serde_json::Value = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
+    version.get("javaVersion")?.get("majorVersion")?.as_u64().map(|n| n as u32)
 }
 
 fn required_java_major(mc_version: &str) -> u32 {
