@@ -139,6 +139,9 @@ export const addOfflineAccount = (username: string): Promise<AccountStore> =>
   invoke("add_offline_account", { username });
 export const clearMsLoginCookies = (): Promise<void> =>
   invoke("clear_ms_login_cookies");
+export const decoupleModpack = (instanceId: string): Promise<Instance> =>
+  invoke("decouple_modpack", { instanceId });
+
 export const startMicrosoftLogin = (): Promise<void> =>
   invoke("start_microsoft_login");
 

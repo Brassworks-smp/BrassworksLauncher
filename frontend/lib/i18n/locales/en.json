@@ -840,7 +840,11 @@
       "reinstallLoader": "Reinstall loader",
       "reinstallScratch": "Reinstall from scratch",
       "openFolder": "Open install folder",
-      "viewOn": "View on {provider}"
+      "viewOn": "View on {provider}",
+      "decouple": "Decouple from modpack",
+      "decoupleHint": "This turns the instance into a normal custom instance. Your mods, configs and worlds stay, modpack updates stop, and every setting unlocks (version, loader and content). This can't be undone.",
+      "decoupleConfirm": "Decouple it",
+      "decoupledToast": "Instance decoupled from its modpack"
     },
     "feeds": {
       "title": "Server feeds",

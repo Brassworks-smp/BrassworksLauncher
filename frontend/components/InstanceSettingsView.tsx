@@ -34,6 +34,7 @@ import {
   Settings,
   Link2,
   ShieldCheck,
+  Unlink,
 } from "lucide-react";
 import { ShareModal } from "@/components/ShareModal";
 import { appliedPins, QuickSettingsPicker } from "@/lib/quickSettings";
@@ -1351,7 +1352,66 @@ function ModpackCard({
           })}
         </ActionButton>
       )}
+      {pack.kind !== "none" && !instance.featured && (
+        <DecoupleButton
+          instanceId={id}
+          disabled={maintaining}
+          onDone={onSaveInstance}
+          onError={onError}
+        />
+      )}
     </Card>
+  );
+}
+
+function DecoupleButton({
+  instanceId,
+  disabled,
+  onDone,
+  onError,
+}: {
+  instanceId: string;
+  disabled: boolean;
+  onDone: (i: Instance) => void;
+  onError: (e: string) => void;
+}) {
+  const t = useT();
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  if (!confirm) {
+    return (
+      <ActionButton icon={<Unlink size={15} />} disabled={disabled} onClick={() => setConfirm(true)}>
+        {t("instanceSettings.modpack.decouple")}
+      </ActionButton>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3">
+      <p className="text-xs leading-relaxed text-ink-600">{t("instanceSettings.modpack.decoupleHint")}</p>
+      <div className="flex gap-2">
+        <ActionButton
+          danger
+          icon={busy ? <Loader2 size={15} className="animate-spin" /> : <Unlink size={15} />}
+          disabled={busy}
+          onClickAsync={async () => {
+            setBusy(true);
+            try {
+              const updated = await api.decoupleModpack(instanceId);
+              onDone(updated);
+              toast(t("instanceSettings.modpack.decoupledToast"), "success");
+            } catch (e) {
+              onError(String(e));
+            } finally {
+              setBusy(false);
+              setConfirm(false);
+            }
+          }}
+        >
+          {t("instanceSettings.modpack.decoupleConfirm")}
+        </ActionButton>
+        <ActionButton icon={null} onClick={() => setConfirm(false)}>{t("common.cancel")}</ActionButton>
+      </div>
+    </div>
   );
 }
 
