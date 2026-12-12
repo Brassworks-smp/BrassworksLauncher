@@ -7,10 +7,12 @@
 
 ## Sandboxing
 
-- Minecraft now runs in a sandbox by default, built on the Modrinth App's open-source sandbox: Windows AppContainers, macOS Seatbelt, and bubblewrap on Linux (the Flatpak portal inside Flatpak).
+- Added an optional sandbox for Minecraft, built on the Modrinth App's open-source sandbox: Windows AppContainers, macOS Seatbelt, and bubblewrap on Linux (the Flatpak portal inside Flatpak).
 - The game can read and write its own instance folder and read the shared game libraries and assets. It can't see the rest of your files, browser data, or other launchers, and your Microsoft account tokens and launcher settings are hard-blocked.
 - The game no longer receives your real Microsoft access token. It gets a dummy token, and the launcher answers Mojang session requests on its behalf, so a malicious mod can't steal your account.
-- Added a global Sandbox toggle in Settings and a per-instance override (Launcher default / On / Off) in Instance Settings → Sandbox, for mods that need files outside the instance.
+- The sandbox is off by default. Turn it on for everything in Settings, or per instance in Instance Settings → Sandbox (Launcher default / On / Off). The per-instance setting can also be pinned to Quick settings on the Play screen.
+- Each instance gets its own sandbox, so switching between instances doesn't re-grant file access every time. The first sandboxed launch of an instance can take a minute while it gets access to the instance's files; later launches start in about a second.
+- The launch screen now says what the sandbox is waiting for, with a running timer, instead of sitting on "Starting Minecraft".
 - If the sandbox isn't available (on Linux this means `bwrap` or `xdg-dbus-proxy` is missing), the launcher warns you in Settings and launches normally. An instance explicitly set to On refuses to start without it.
 - Global Files links keep working inside the sandbox.
 - Windows may ask once for administrator permission so the sandboxed game can reach the launcher over localhost.
@@ -37,6 +39,13 @@
 - Manually adding a blocked file now accepts any file type (zips for resource and shader packs, not only `.jar`) and supports selecting multiple files at once.
 - Added a "Skip missing" button to the blocked-files dialog to install the pack without the files you couldn't download. Skipped files are remembered and don't block later updates.
 - Partial browser downloads (`.crdownload`, `.part`, `.tmp`) are ignored while scanning.
+
+## Modpack updates
+
+- CurseForge and Modrinth modpacks no longer redownload the whole modpack zip on every launch. The launcher checks the modpack's latest version through the CurseForge or Modrinth API and only downloads when there's an update or files are missing.
+- CurseForge and Modrinth modpacks now update automatically on launch, like packwiz packs. Picking an older version in Instance Settings keeps the instance on that version.
+- Launching with no internet connection no longer hangs on "Checking for modpack updates" for packwiz, CurseForge, or Modrinth packs. The launcher notices within a few seconds and starts the installed version.
+- Offline launches no longer fail looking up which Java version the game needs.
 
 ## Linux
 
