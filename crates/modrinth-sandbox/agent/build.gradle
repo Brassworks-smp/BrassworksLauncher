@@ -39,10 +39,6 @@ shadowJar {
     relocate("com.google", "com.modrinth.sandboxagent.com.google")
 }
 
-java {
-    toolchain.languageVersion.set(JavaLanguageVersion.of(17))
-}
-
 tasks.withType(JavaCompile).configureEach {
     options.release = 8
 }
