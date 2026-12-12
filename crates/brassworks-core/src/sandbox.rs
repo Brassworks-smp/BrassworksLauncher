@@ -93,6 +93,7 @@ impl SandboxedGame {
 }
 
 pub struct GameSpec {
+    pub instance_id: String,
     pub jvm_file: PathBuf,
     pub jvm_args: Vec<String>,
     pub main_class: String,
@@ -159,7 +160,18 @@ pub(crate) fn path_rules(paths: &Paths) -> Vec<PathRule> {
     ]
 }
 
-pub fn spawn(paths: &Paths, mut spec: GameSpec) -> Result<SandboxedGame> {
+pub(crate) fn container_name(instance_id: &str) -> String {
+    let safe: String = instance_id
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '-' })
+        .take(36)
+        .collect();
+    let hash = instance_id.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
+    format!("Brassworks.{safe}.{:08x}", hash as u32)
+}
+
+pub fn spawn(paths: &Paths, mut spec: GameSpec, on_stage: &mut dyn FnMut(String)) -> Result<SandboxedGame> {
+    on_stage("Preparing the sandbox".into());
     let env = sandbox_env().map_err(|reason| {
         CoreError::Launch(format!(
             "Sandboxing is unavailable on this system: {reason}. Turn off the sandbox for this instance to launch it anyway."
@@ -190,8 +202,11 @@ pub fn spawn(paths: &Paths, mut spec: GameSpec) -> Result<SandboxedGame> {
     }
 
     let sandbox_dir = paths.root().join("sandbox");
+    let instance_data = sandbox_dir.join("instances").join(&spec.instance_id);
+    let granted_marker = instance_data.join(".granted");
+    let first_run = !granted_marker.exists();
     let shared = paths.shared_dir();
-    let tmp_dir = sandbox_dir.join("data").join("tmp");
+    let tmp_dir = instance_data.join("tmp");
     std::fs::create_dir_all(&tmp_dir).map_err(|e| CoreError::Launch(format!("sandbox: {e}")))?;
     let mut rest = split.rest;
     redirect_writable_dirs(&mut rest, &tmp_dir);
@@ -206,7 +221,7 @@ pub fn spawn(paths: &Paths, mut spec: GameSpec) -> Result<SandboxedGame> {
         argument: format!("{LOG4J_ARG}${{path}}"),
     });
     command.instance_path = spec.instance_dir;
-    command.persistent_dir = Some(sandbox_dir.join("data"));
+    command.persistent_dir = Some(instance_data.clone());
     command.launcher_files_dir = Some(sandbox_dir.join("launcher"));
     command.read_only_paths = vec![shared.join("libraries"), shared.join("versions")];
     command.read_write_paths = spec.extra_read_write;
@@ -220,12 +235,34 @@ pub fn spawn(paths: &Paths, mut spec: GameSpec) -> Result<SandboxedGame> {
     command.stdout = SandboxStdio::Pipe;
     command.stderr = SandboxStdio::Pipe;
 
+    let name = container_name(&spec.instance_id);
+    let task = runtime().spawn(async move {
+        let mut command = setup_minecraft_command(command).await?;
+        command.app_container_name = name.into();
+        command.app_container_description = "Minecraft instance sandbox for Brassworks Launcher".into();
+        env.spawn(command).await
+    });
+    let base = if first_run {
+        "Giving the sandbox access to this instance's files (first sandboxed launch, can take a minute)"
+    } else {
+        "Starting Minecraft in the sandbox"
+    };
+    on_stage(base.into());
+    let started = std::time::Instant::now();
+    let mut last = 0;
+    while !task.is_finished() {
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        let secs = started.elapsed().as_secs();
+        if secs >= 3 && secs != last {
+            last = secs;
+            on_stage(format!("{base} ({secs}s)"));
+        }
+    }
     let child = runtime()
-        .block_on(async move {
-            let command = setup_minecraft_command(command).await?;
-            env.spawn(command).await
-        })
+        .block_on(task)
+        .map_err(|e| CoreError::Launch(format!("sandbox task failed: {e}")))?
         .map_err(|e| CoreError::Launch(format!("failed to start sandboxed game: {e:#}")))?;
+    let _ = std::fs::write(&granted_marker, b"");
     Ok(SandboxedGame { child })
 }
 
@@ -261,6 +298,16 @@ mod tests {
         assert_eq!(a[0], format!("-Djna.tmpdir={}", dir.display()));
         assert_eq!(a[1], "-Xmx2G");
         assert!(a.iter().filter(|x| x.ends_with("/w")).count() == 3);
+    }
+
+    #[test]
+    fn container_names_are_unique_and_short() {
+        let a = container_name("cobblemon-asteria");
+        let b = container_name("cobblemon_asteria");
+        assert_ne!(a, b);
+        assert!(a.starts_with("Brassworks.cobblemon-asteria."));
+        let long = container_name(&"x".repeat(200));
+        assert!(long.len() <= 64, "{}", long.len());
     }
 
     #[test]

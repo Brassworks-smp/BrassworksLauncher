@@ -410,7 +410,6 @@ pub fn launch_instance(
 
     let game_dir = req.paths.instance_game_dir(&req.instance.id);
     if use_sandbox(req.instance.sandbox, req.settings.sandbox, crate::sandbox::unavailable_reason) {
-        handler.stage(LaunchStage::Launching, "Starting Minecraft in the sandbox");
         let session = req.msa_account.map(|a| (a.uuid(), a.access_token().to_string()));
         let mut extra_read_write = Vec::new();
         if req.settings.global_files_enabled {
@@ -419,6 +418,7 @@ pub fn launch_instance(
         let mut process = crate::sandbox::spawn(
             req.paths,
             crate::sandbox::GameSpec {
+                instance_id: req.instance.id.clone(),
                 jvm_file: game.jvm_file.clone(),
                 jvm_args: std::mem::take(&mut game.jvm_args),
                 main_class: game.main_class.clone(),
@@ -428,6 +428,7 @@ pub fn launch_instance(
                 allow_network: true,
                 extra_read_write,
             },
+            &mut |message| handler.stage(LaunchStage::Launching, message),
         )?;
         drain_output(process.take_output(), &game_dir);
         handler.stage(LaunchStage::Running, "Minecraft is running (sandboxed)");
