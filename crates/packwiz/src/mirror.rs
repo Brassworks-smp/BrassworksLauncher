@@ -140,7 +140,7 @@ impl<R: Read> Read for StopReader<'_, R> {
     }
 }
 
-fn safe_join(root: &Path, rel: &str) -> Option<PathBuf> {
+pub fn safe_join(root: &Path, rel: &str) -> Option<PathBuf> {
     let mut out = root.to_path_buf();
     for c in Path::new(rel).components() {
         match c {
@@ -238,5 +238,23 @@ mod tests {
         assert!(m.read("https://h/o/r/main/../secret").is_none());
         assert!(m.read("https://other/pack.toml").is_none());
         std::mem::forget(m);
+    }
+}
+
+#[cfg(test)]
+mod safe_join_tests {
+    use super::safe_join;
+    use std::path::Path;
+
+    #[test]
+    fn rejects_escaping_paths() {
+        let root = Path::new("game");
+        assert!(safe_join(root, "mods/a.jar").is_some());
+        assert!(safe_join(root, "./config/x.toml").is_some());
+        assert!(safe_join(root, "../evil.jar").is_none());
+        assert!(safe_join(root, "mods/../../evil.jar").is_none());
+        assert!(safe_join(root, "/etc/passwd").is_none());
+        #[cfg(windows)]
+        assert!(safe_join(root, "C:\\Windows\\evil.dll").is_none());
     }
 }

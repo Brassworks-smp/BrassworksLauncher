@@ -628,8 +628,9 @@ impl Installer {
                 "Removing old files",
             );
             for path in &stale {
-                let full = opts.game_dir.join(path);
-                let _ = std::fs::remove_file(&full);
+                if let Some(full) = crate::safe_join(&opts.game_dir, path) {
+                    let _ = std::fs::remove_file(&full);
+                }
             }
         }
 
@@ -1049,7 +1050,8 @@ fn short_error(e: &PackwizError) -> String {
 }
 
 fn write_file(game_dir: &Path, rel: &str, bytes: &[u8]) -> Result<()> {
-    let full = game_dir.join(rel);
+    let full = crate::safe_join(game_dir, rel)
+        .ok_or_else(|| PackwizError::Other(format!("unsafe file path in pack: {rel}")))?;
     if let Some(parent) = full.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|e| PackwizError::io(parent.display().to_string(), e))?;

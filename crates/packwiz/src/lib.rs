@@ -41,6 +41,7 @@ mod modrinth;
 mod parallel;
 pub mod unsup;
 
+pub use mirror::safe_join;
 pub use parallel::{parallel_run, DEFAULT_CONCURRENCY};
 pub use unsup::{FlavorChoice, FlavorGroup, PublicKey};
 

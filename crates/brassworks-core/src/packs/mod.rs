@@ -744,7 +744,8 @@ pub(super) fn record_content(
 }
 
 fn write_bytes(game_dir: &Path, rel: &str, bytes: &[u8]) -> Result<()> {
-    let dest = game_dir.join(rel);
+    let dest = packwiz::safe_join(game_dir, rel)
+        .ok_or_else(|| CoreError::Modpack(format!("unsafe file path in pack: {rel}")))?;
     if let Some(parent) = dest.parent() {
         std::fs::create_dir_all(parent).map_err(|e| CoreError::io(parent, e))?;
     }
@@ -778,7 +779,9 @@ fn already_current(game_dir: &Path, rel: &str, expected: Option<&str>) -> bool {
     let Some(expected) = expected else {
         return false;
     };
-    let path = game_dir.join(rel);
+    let Some(path) = packwiz::safe_join(game_dir, rel) else {
+        return false;
+    };
     match std::fs::read(&path) {
         Ok(bytes) => !bytes.is_empty() && sha512_hex(&bytes).eq_ignore_ascii_case(expected),
         Err(_) => false,
@@ -788,7 +791,9 @@ fn already_current(game_dir: &Path, rel: &str, expected: Option<&str>) -> bool {
 fn cleanup_stale(game_dir: &Path, old: &Manifest, new: &Manifest) {
     for path in old.files.keys() {
         if !new.files.contains_key(path) {
-            let _ = std::fs::remove_file(game_dir.join(path));
+            if let Some(full) = packwiz::safe_join(game_dir, path) {
+                let _ = std::fs::remove_file(full);
+            }
         }
     }
 }
