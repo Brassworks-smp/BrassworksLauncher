@@ -1493,6 +1493,11 @@ impl Launcher {
                 if instance.name.trim().is_empty() {
                     instance.name = if res.name.is_empty() { id.clone() } else { res.name };
                 }
+                instance.version_pinned =
+                    packs::latest_version(&pack, &instance.minecraft_version, &modrinth, &cf)
+                        .ok()
+                        .flatten()
+                        .is_some_and(|l| l != version_id);
                 let icon_url = if source == "curseforge" {
                     cf.project(project_id).and_then(|p| p.icon_url)
                 } else {
