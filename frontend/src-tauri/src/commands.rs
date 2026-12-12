@@ -424,13 +424,17 @@ pub(crate) fn launch(
         if let Ok(mut map) = children.lock() {
             map.remove(&id);
         }
-        if let Ok(mut set) = running.lock() {
-            set.remove(&id);
-        }
+        let others_running = match running.lock() {
+            Ok(mut set) => {
+                set.remove(&id);
+                !set.is_empty()
+            }
+            Err(_) => false,
+        };
         if let Ok(mut map) = cancels.lock() {
             map.remove(&id);
         }
-        if settings.discord_rpc {
+        if settings.discord_rpc && !others_running {
             discord.set_idle();
         }
         if let Some(cmd) = post_cmd.as_deref() {
