@@ -10,6 +10,7 @@ rust-version.workspace = true
 [dependencies]
 portablemc.workspace = true
 packwiz.workspace = true
+toml.workspace = true
 modrinth-sandbox.workspace = true
 dunce = "1.0.5"
 tokio = { workspace = true, features = ["rt-multi-thread"] }

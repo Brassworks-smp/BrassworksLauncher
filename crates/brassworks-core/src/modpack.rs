@@ -425,7 +425,85 @@ impl<'a> Modpack<'a> {
         progress: &mut dyn FnMut(SyncProgress),
     ) -> Result<Manifest> {
         let installer = self.installer();
-        Ok(installer.sync(&self.options(), force, cancel, progress)?)
+        let manifest = installer.sync(&self.options(), force, cancel, progress)?;
+        if self.has_packwiz() {
+            self.sync_base(&installer, &manifest, force, cancel, progress)?;
+        }
+        Ok(manifest)
+    }
+
+    pub fn base_spec(&self) -> Result<Option<crate::packs::layered::BaseSpec>> {
+        if !self.has_packwiz() {
+            return Ok(None);
+        }
+        match self.installer().fetch_extension(&self.pack_url, crate::packs::layered::FILE)? {
+            Some(text) => Ok(Some(crate::packs::layered::BaseSpec::parse(&text)?)),
+            None => Ok(None),
+        }
+    }
+
+    fn base_manifest(&self) -> Manifest {
+        Manifest::load(&self.paths.base_manifest(&self.instance_id)).unwrap_or_default()
+    }
+
+    fn sync_base(
+        &self,
+        installer: &Installer,
+        overlay: &Manifest,
+        force: bool,
+        cancel: &dyn Fn() -> bool,
+        progress: &mut dyn FnMut(SyncProgress),
+    ) -> Result<()> {
+        use crate::packs::layered;
+        let base_path = self.paths.base_manifest(&self.instance_id);
+        let spec = match installer.fetch_extension(&self.pack_url, layered::FILE)? {
+            Some(text) => layered::BaseSpec::parse(&text)?,
+            None => {
+                if base_path.exists() {
+                    layered::remove_base(&self.game_dir(), &self.base_manifest(), overlay);
+                    let _ = std::fs::remove_file(&base_path);
+                }
+                return Ok(());
+            }
+        };
+        let layer = layered::layer_for(overlay, &spec);
+        let key = layer.key();
+        if !force && layered::base_current(&self.base_manifest(), &spec, &key, &self.game_dir()) {
+            return Ok(());
+        }
+        let label = spec.base.name.clone().unwrap_or_else(|| "base modpack".to_string());
+        progress(SyncProgress {
+            stage: packwiz::SyncStage::Fetching,
+            current: 0,
+            total: 0,
+            message: format!("Syncing {label}"),
+        });
+        let modrinth = installer.modrinth(self.paths.modrinth_cache_dir());
+        let cf = self.curseforge().ok();
+        let res = crate::packs::sync_layer(
+            self.paths,
+            &self.instance_id,
+            &spec.pack_source(),
+            &crate::packs::OptionalSet::new(),
+            self.concurrency,
+            &modrinth,
+            cf.as_ref(),
+            Some(&layer),
+            cancel,
+            progress,
+        )?;
+        let mut base = self.base_manifest();
+        base.index_hash = key;
+        base.save(&base_path)?;
+        if let Some(mc) = overlay.minecraft_version.as_deref() {
+            if !res.minecraft_version.is_empty() && mc != res.minecraft_version {
+                return Err(CoreError::Modpack(format!(
+                    "The base pack {label} is for Minecraft {}, but pack.toml targets {mc}",
+                    res.minecraft_version
+                )));
+            }
+        }
+        Ok(())
     }
 
     pub fn reinstall(
@@ -439,7 +517,11 @@ impl<'a> Modpack<'a> {
                 let _ = std::fs::remove_file(game_dir.join(path));
             }
         }
+        for path in self.base_manifest().files.keys() {
+            let _ = std::fs::remove_file(game_dir.join(path));
+        }
         let _ = std::fs::remove_file(self.paths.modpack_manifest(&self.instance_id));
+        let _ = std::fs::remove_file(self.paths.base_manifest(&self.instance_id));
         self.sync(true, cancel, progress)
     }
 
@@ -450,7 +532,8 @@ impl<'a> Modpack<'a> {
         let mut tracked: HashSet<String> = HashSet::new();
         let mut out = Vec::new();
 
-        for m in manifest.mods {
+        let base_mods = if self.has_packwiz() { self.base_manifest().mods } else { Vec::new() };
+        for m in manifest.mods.into_iter().chain(base_mods) {
             if !tracked.insert(m.path.clone()) {
                 continue;
             }

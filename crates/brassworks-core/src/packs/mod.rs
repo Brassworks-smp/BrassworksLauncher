@@ -1,5 +1,6 @@
 mod curseforge;
 mod mrpack;
+pub mod layered;
 
 use std::collections::HashSet;
 use std::io::{Cursor, Read};
@@ -177,6 +178,59 @@ fn prune_archive_cache(dir: &Path) {
     }
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct Layer {
+    pub owned: HashSet<String>,
+    pub remove: Vec<String>,
+    pub drop_curseforge: HashSet<i64>,
+    pub drop_modrinth: HashSet<String>,
+}
+
+impl Layer {
+    pub fn owns(&self, rel: &str) -> bool {
+        self.owned.contains(rel)
+    }
+
+    pub fn skips(&self, rel: &str) -> bool {
+        self.owns(rel) || self.remove.iter().any(|p| glob_match(p, rel))
+    }
+
+    pub fn key(&self) -> String {
+        let mut parts: Vec<String> = self.owned.iter().cloned().collect();
+        parts.extend(self.remove.iter().map(|r| format!("-{r}")));
+        parts.extend(self.drop_curseforge.iter().map(|p| format!("cf:{p}")));
+        parts.extend(self.drop_modrinth.iter().map(|p| format!("mr:{p}")));
+        parts.sort();
+        sha512_hex(parts.join("\n").as_bytes())
+    }
+}
+
+pub fn glob_match(pattern: &str, path: &str) -> bool {
+    fn go(p: &[u8], s: &[u8]) -> bool {
+        match p.first() {
+            None => s.is_empty(),
+            Some(b'*') if p.get(1) == Some(&b'*') => {
+                let rest = p[2..].strip_prefix(b"/").unwrap_or(&p[2..]);
+                (0..=s.len()).any(|i| go(rest, &s[i..]))
+            }
+            Some(b'*') => (0..=s.len())
+                .take_while(|&i| i == 0 || s[i - 1] != b'/')
+                .any(|i| go(&p[1..], &s[i..])),
+            Some(b'?') => !s.is_empty() && s[0] != b'/' && go(&p[1..], &s[1..]),
+            Some(c) => s.first() == Some(c) && go(&p[1..], &s[1..]),
+        }
+    }
+    let pattern = pattern.trim().trim_start_matches("./").replace('\\', "/");
+    go(pattern.as_bytes(), path.as_bytes())
+}
+
+fn manifest_path(paths: &Paths, instance_id: &str, layer: Option<&Layer>) -> std::path::PathBuf {
+    match layer {
+        Some(_) => paths.base_manifest(instance_id),
+        None => paths.modpack_manifest(instance_id),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn sync_pack(
     paths: &Paths,
@@ -189,12 +243,28 @@ pub fn sync_pack(
     cancel: &dyn Fn() -> bool,
     progress: Progress,
 ) -> Result<PackResult> {
+    sync_layer(paths, instance_id, pack, optional, concurrency, modrinth, cf, None, cancel, progress)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn sync_layer(
+    paths: &Paths,
+    instance_id: &str,
+    pack: &PackSource,
+    optional: &OptionalSet,
+    concurrency: usize,
+    modrinth: &Modrinth,
+    cf: Option<&Curseforge>,
+    layer: Option<&Layer>,
+    cancel: &dyn Fn() -> bool,
+    progress: Progress,
+) -> Result<PackResult> {
     match pack {
         PackSource::Modrinth { version_id, .. } => {
             let rv = modrinth
                 .resolve_version(version_id)?
                 .ok_or_else(|| CoreError::Modpack("Modpack version not found".to_string()))?;
-            mrpack::sync(paths, instance_id, &rv.url, version_id, optional, concurrency, modrinth, cancel, progress)
+            mrpack::sync(paths, instance_id, &rv.url, version_id, optional, concurrency, modrinth, layer, cancel, progress)
         }
         PackSource::Curseforge {
             project_id,
@@ -208,7 +278,7 @@ pub fn sync_pack(
                 .ok_or_else(|| CoreError::Modpack("Modpack file not found".to_string()))?;
             curseforge::sync(
                 paths, instance_id, &rv.url, project_id, file_id, optional, concurrency, cf,
-                modrinth, cancel, progress,
+                modrinth, layer, cancel, progress,
             )
         }
         _ => Err(CoreError::Modpack(
@@ -234,9 +304,9 @@ pub fn install_file(
         let cf = cf.ok_or_else(|| {
             CoreError::Modpack("A CurseForge API key is required".to_string())
         })?;
-        curseforge::install_bytes(paths, instance_id, "manual", bytes, optional, concurrency, cf, modrinth, cancel, progress)
+        curseforge::install_bytes(paths, instance_id, "manual", bytes, optional, concurrency, cf, modrinth, None, cancel, progress)
     } else {
-        mrpack::install_bytes(paths, instance_id, "manual", bytes, optional, concurrency, modrinth, cancel, progress)
+        mrpack::install_bytes(paths, instance_id, "manual", bytes, optional, concurrency, modrinth, None, cancel, progress)
     }
 }
 
@@ -675,6 +745,7 @@ fn extract_overrides(
     prefix: &str,
     game_dir: &Path,
     manifest: &mut Manifest,
+    layer: Option<&Layer>,
 ) -> Result<()> {
     let prefix = format!("{}/", prefix.trim_end_matches('/'));
     for i in 0..archive.len() {
@@ -690,7 +761,7 @@ fn extract_overrides(
         let Some(rel) = name.strip_prefix(&prefix) else {
             continue;
         };
-        if rel.is_empty() {
+        if rel.is_empty() || layer.is_some_and(|l| l.skips(rel)) {
             continue;
         }
         let mut bytes = Vec::new();
@@ -788,9 +859,9 @@ fn already_current(game_dir: &Path, rel: &str, expected: Option<&str>) -> bool {
     }
 }
 
-fn cleanup_stale(game_dir: &Path, old: &Manifest, new: &Manifest) {
+fn cleanup_stale(game_dir: &Path, old: &Manifest, new: &Manifest, layer: Option<&Layer>) {
     for path in old.files.keys() {
-        if !new.files.contains_key(path) {
+        if !new.files.contains_key(path) && !layer.is_some_and(|l| l.owns(path)) {
             if let Some(full) = packwiz::safe_join(game_dir, path) {
                 let _ = std::fs::remove_file(full);
             }

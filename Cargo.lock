@@ -464,6 +464,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.18",
  "tokio",
+ "toml 0.8.23",
  "url",
  "uuid 1.29.3",
  "zip 6.0.0",

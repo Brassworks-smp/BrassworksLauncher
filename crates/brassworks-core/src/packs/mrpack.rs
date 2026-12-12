@@ -100,6 +100,12 @@ pub fn inspect_bytes(bytes: Vec<u8>) -> Result<Vec<OptionalComponent>> {
         .collect())
 }
 
+fn modrinth_project_from_url(url: &str) -> Option<String> {
+    let rest = url.split("/data/").nth(1)?;
+    let id = rest.split('/').next()?;
+    (!id.is_empty()).then(|| id.to_string())
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn sync(
     paths: &Paths,
@@ -109,13 +115,14 @@ pub fn sync(
     optional: &OptionalSet,
     concurrency: usize,
     modrinth: &Modrinth,
+    layer: Option<&super::Layer>,
     cancel: &dyn Fn() -> bool,
     progress: Progress,
 ) -> Result<PackResult> {
     let bytes =
         super::fetch_archive(paths, "modrinth", version_id, mrpack_url, modrinth, cancel, progress)?;
     let result = install_bytes(
-        paths, instance_id, version_id, bytes, optional, concurrency, modrinth, cancel, progress,
+        paths, instance_id, version_id, bytes, optional, concurrency, modrinth, layer, cancel, progress,
     )?;
     super::clear_archive_cache(paths, "modrinth", version_id);
     Ok(result)
@@ -130,6 +137,7 @@ pub fn install_bytes(
     optional: &OptionalSet,
     concurrency: usize,
     modrinth: &Modrinth,
+    layer: Option<&super::Layer>,
     cancel: &dyn Fn() -> bool,
     progress: Progress,
 ) -> Result<PackResult> {
@@ -139,7 +147,7 @@ pub fn install_bytes(
         .map_err(|e| CoreError::Modpack(format!("parse modrinth.index.json: {e}")))?;
 
     let game_dir = paths.instance_game_dir(instance_id);
-    let manifest_path = paths.modpack_manifest(instance_id);
+    let manifest_path = super::manifest_path(paths, instance_id, layer);
     let old = Manifest::load(&manifest_path)?;
 
     let mc = index
@@ -173,6 +181,18 @@ pub fn install_bytes(
     for f in &index.files {
         if f.unsupported_on_client() {
             continue;
+        }
+        if let Some(l) = layer {
+            let project = f
+                .hashes
+                .sha512
+                .as_deref()
+                .and_then(|h| resolved.get(h))
+                .map(|(p, _)| p.clone())
+                .or_else(|| modrinth_project_from_url(f.downloads.first()?));
+            if l.skips(&f.path) || project.is_some_and(|p| l.drop_modrinth.contains(&p)) {
+                continue;
+            }
         }
         if f.is_optional() {
             if !optional.contains(&f.path) {
@@ -263,11 +283,11 @@ pub fn install_bytes(
     }
 
     note(progress, SyncStage::Downloading, "Extracting overrides");
-    extract_overrides(&mut archive, "overrides", &game_dir, &mut manifest)?;
-    extract_overrides(&mut archive, "client-overrides", &game_dir, &mut manifest)?;
+    extract_overrides(&mut archive, "overrides", &game_dir, &mut manifest, layer)?;
+    extract_overrides(&mut archive, "client-overrides", &game_dir, &mut manifest, layer)?;
 
     note(progress, SyncStage::Cleaning, "Removing files that left the pack");
-    cleanup_stale(&game_dir, &old, &manifest);
+    cleanup_stale(&game_dir, &old, &manifest, layer);
 
     manifest.failed = failed;
     manifest.failures = failures;

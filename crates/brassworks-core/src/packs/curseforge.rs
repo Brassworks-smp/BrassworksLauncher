@@ -204,13 +204,14 @@ pub fn sync(
     concurrency: usize,
     cf: &Curseforge,
     modrinth: &Modrinth,
+    layer: Option<&super::Layer>,
     cancel: &dyn Fn() -> bool,
     progress: Progress,
 ) -> Result<PackResult> {
     let bytes =
         super::fetch_archive(paths, "curseforge", file_id, zip_url, modrinth, cancel, progress)?;
     let result = install_bytes(
-        paths, instance_id, file_id, bytes, optional, concurrency, cf, modrinth, cancel, progress,
+        paths, instance_id, file_id, bytes, optional, concurrency, cf, modrinth, layer, cancel, progress,
     )?;
     super::clear_archive_cache(paths, "curseforge", file_id);
     Ok(result)
@@ -226,6 +227,7 @@ pub fn install_bytes(
     concurrency: usize,
     cf: &Curseforge,
     modrinth: &Modrinth,
+    layer: Option<&super::Layer>,
     cancel: &dyn Fn() -> bool,
     progress: Progress,
 ) -> Result<PackResult> {
@@ -235,7 +237,7 @@ pub fn install_bytes(
         .map_err(|e| CoreError::Modpack(format!("parse manifest.json: {e}")))?;
 
     let game_dir = paths.instance_game_dir(instance_id);
-    let manifest_path = paths.modpack_manifest(instance_id);
+    let manifest_path = super::manifest_path(paths, instance_id, layer);
     let old = Manifest::load(&manifest_path)?;
 
     let mc = cf_manifest.minecraft.version.clone();
@@ -257,6 +259,9 @@ pub fn install_bytes(
             let mut selected_optional = Vec::new();
     let mut todo: Vec<&CfFile> = Vec::new();
     for f in &cf_manifest.files {
+        if layer.is_some_and(|l| l.drop_curseforge.contains(&f.project_id)) {
+            continue;
+        }
         if !f.required {
             if !optional.contains(&f.id()) {
                 continue;
@@ -297,6 +302,9 @@ pub fn install_bytes(
             };
             let folder = packwiz::class_folder(classes.get(&f.project_id).copied());
             let rel = format!("{folder}/{}", resolved.filename);
+            if layer.is_some_and(|l| l.skips(&rel)) {
+                return CfOutcome::Skipped;
+            }
             let prev_hash = old.files.get(&rel).map(|r| r.hash.clone());
             if already_current(&game_dir, &rel, prev_hash.as_deref()) {
                 return CfOutcome::Installed {
@@ -386,10 +394,10 @@ pub fn install_bytes(
 
     let overrides = cf_manifest.overrides.as_deref().unwrap_or("overrides");
     note(progress, SyncStage::Downloading, "Extracting overrides");
-    extract_overrides(&mut archive, overrides, &game_dir, &mut manifest)?;
+    extract_overrides(&mut archive, overrides, &game_dir, &mut manifest, layer)?;
 
     note(progress, SyncStage::Cleaning, "Removing files that left the pack");
-    cleanup_stale(&game_dir, &old, &manifest);
+    cleanup_stale(&game_dir, &old, &manifest, layer);
 
     manifest.failed = failed;
     manifest.failures = failures;
