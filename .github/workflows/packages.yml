@@ -149,8 +149,15 @@ jobs:
             -m "Brassworks <omarahmedmsalem@gmail.com>" \
             -H "https://brassworks.opnsoc.org/launcher" \
             -l "GPL-3.0-or-later" \
-            -D "webkit2gtk>=0 gtk+3>=0 libayatana-appindicator>=0" \
+            -D "webkit2gtk>=0 gtk+3>=0 libayatana-appindicator>=0 libseccomp>=0 bubblewrap>=0 xdg-dbus-proxy>=0" \
             "$PKGROOT"
+      - name: Install and check libraries resolve
+        run: |
+          xbps-rindex -a out/*.xbps
+          xbps-install -Sy --repository="$PWD/out" brassworks-launcher
+          ldd /usr/bin/brassworks-launcher | tee ldd.txt
+          ! grep "not found" ldd.txt
+          command -v bwrap xdg-dbus-proxy
       - uses: actions/upload-artifact@v4
         with:
           name: pkg-xbps

@@ -53,3 +53,4 @@ parts:
       # webkit2gtk is not part of the gnome extension's runtime.
       - libwebkit2gtk-4.1-0
       - libayatana-appindicator3-1
+      - libseccomp2
