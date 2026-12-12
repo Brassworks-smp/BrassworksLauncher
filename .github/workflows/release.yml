@@ -2,6 +2,11 @@ name: Release
 
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: "Rebuild one platform from this branch into the existing release (e.g. Windows arm64)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -12,6 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
+      matrix: ${{ steps.matrix.outputs.matrix }}
 
     steps:
       - name: Checkout
@@ -29,11 +35,31 @@ jobs:
         id: tag
         run: |
           TAG="v${{ steps.version.outputs.version }}"
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
+          if [ -n "${{ inputs.only }}" ]; then
+            git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || { echo "$TAG does not exist" >&2; exit 1; }
+            exit 0
+          fi
           git config user.name "github-actions"
           git config user.email "github-actions@github.com"
           git tag $TAG
           git push origin $TAG
-          echo "tag=$TAG" >> $GITHUB_OUTPUT
+
+      - name: Pick platforms
+        id: matrix
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          ALL='[
+            {"name":"macOS (universal)","runner":"macos-latest","rust-targets":"aarch64-apple-darwin,x86_64-apple-darwin","args":"--target universal-apple-darwin"},
+            {"name":"Linux x86_64","runner":"ubuntu-22.04","rust-targets":"x86_64-unknown-linux-gnu","args":""},
+            {"name":"Linux arm64","runner":"ubuntu-22.04-arm","rust-targets":"aarch64-unknown-linux-gnu","args":""},
+            {"name":"Windows x86_64","runner":"windows-latest","rust-targets":"x86_64-pc-windows-msvc","args":""},
+            {"name":"Windows arm64","runner":"windows-11-arm","rust-targets":"aarch64-pc-windows-msvc","args":""}
+          ]'
+          PICKED=$(echo "$ALL" | jq -c --arg only "$ONLY" '[.[] | select($only == "" or .name == $only)]')
+          [ "$PICKED" != "[]" ] || { echo "no platform named '$ONLY'" >&2; exit 1; }
+          echo "matrix={\"include\":$PICKED}" >> $GITHUB_OUTPUT
 
   build:
     name: Build (${{ matrix.name }})
@@ -41,38 +67,13 @@ jobs:
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - name: macOS (universal)
-            runner: macos-latest
-            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
-            args: --target universal-apple-darwin
-
-          - name: Linux x86_64
-            runner: ubuntu-22.04
-            rust-targets: x86_64-unknown-linux-gnu
-            args: ""
-
-          - name: Linux arm64
-            runner: ubuntu-22.04-arm
-            rust-targets: aarch64-unknown-linux-gnu
-            args: ""
-
-          - name: Windows x86_64
-            runner: windows-latest
-            rust-targets: x86_64-pc-windows-msvc
-            args: ""
-
-          - name: Windows arm64
-            runner: windows-11-arm
-            rust-targets: aarch64-pc-windows-msvc
-            args: ""
+      matrix: ${{ fromJSON(needs.create_tag.outputs.matrix) }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ needs.create_tag.outputs.tag }}
+          ref: ${{ inputs.only && github.sha || needs.create_tag.outputs.tag }}
 
       - name: Install Linux build dependencies
         if: startsWith(matrix.runner, 'ubuntu')
