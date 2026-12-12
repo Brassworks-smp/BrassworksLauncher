@@ -268,6 +268,30 @@ impl Installer {
         Ok(buf)
     }
 
+    pub fn fetch_extension(&self, pack_url: &str, name: &str) -> Result<Option<String>> {
+        let url = format!("{}{name}", base_url(pack_url));
+        if let Some(path) = local_path(&url) {
+            return match std::fs::read_to_string(&path) {
+                Ok(text) => Ok(Some(text)),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                Err(e) => Err(PackwizError::io(path.display().to_string(), e)),
+            };
+        }
+        if let Some(bytes) = self.from_mirror(&url) {
+            return Ok(Some(String::from_utf8_lossy(&bytes).into_owned()));
+        }
+        crate::github::record(&url);
+        let resp = self.client.get(&url).send().map_err(PackwizError::http)?;
+        crate::github::observe(&url, resp.status().as_u16(), resp.headers());
+        if resp.status() == reqwest::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        if !resp.status().is_success() {
+            return Err(PackwizError::Http(format!("GET {url} -> {}", resp.status())));
+        }
+        resp.text().map(Some).map_err(PackwizError::http)
+    }
+
     pub fn fetch_pack(&self, pack_url: &str) -> Result<Pack> {
         let text = self.get_text(pack_url)?;
         toml::from_str(&text).map_err(|e| PackwizError::toml("pack.toml", e))
