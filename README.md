@@ -244,6 +244,8 @@ Turn any instance into a link you can hand to friends. Connect a GitHub or GitLa
 
 A built-in **content editor** lets you pick exactly which mods, configs, and files go into the shared pack, author **flavor groups** so players can choose variants at install time, and mark mods as **optional**. The **Details** tab carries the pack description, RAM, JVM args, news and player-count sources; the **Changes** tab shows precisely what the next publish will push. **Publish update** pushes your edits, **Sync from shared** pulls the live pack back into your copy, and **Disconnect** unlinks at any time.
 
+Instances installed from CurseForge or Modrinth can be shared the same way: only your edits are uploaded, layered over the original pack (see [Extend a CurseForge or Modrinth pack](#extend-a-curseforge-or-modrinth-pack)). To cut an instance loose from its modpack entirely, use **Decouple from modpack** in its settings. Featured packs can be copied into a normal, editable instance with **Make an editable copy**.
+
 </td>
 </tr>
 </table>
@@ -329,6 +331,33 @@ Run it with the pack file as the argument:
 ```bash
 python pack2url.py mypack.packwiz
 ```
+
+Or skip the script: **Settings → .packwiz generator** builds the same `.packwiz` file or install link from a form. It reads the pack's name, author and icon from `pack.toml`, and can open an existing `.packwiz` file or link so you can edit it.
+
+### Extend a CurseForge or Modrinth pack
+
+You can build a packwiz pack on top of a pinned CurseForge or Modrinth modpack without rehosting it. Add a `brassworks.toml` next to `pack.toml`, and list it in `.packwizignore` so packwiz doesn't index it:
+
+```toml
+[base]
+source = "modrinth"        # or "curseforge"
+project = "1KVo5zza"       # project id (CurseForge: numeric id)
+version = "E3pH7c0V"       # version id (CurseForge: file id)
+name = "Fabulously Optimized"
+remove = ["mods/entityculling-*.jar", "resourcepacks/ChatReportingHelper.zip"]
+```
+
+Brassworks installs the base pack first and then your packwiz pack on top, with packwiz always winning:
+
+- A file in your packwiz pack replaces the base file at the same path, so configs can be tweaked freely.
+- A mod with the same CurseForge or Modrinth project as one in the base pack replaces the base version, even if the filename differs.
+- `remove` takes paths or globs (`*`, `**`, `?`) for base files to leave out.
+- Changing `version` updates the base pack. Removing `brassworks.toml` removes the base files.
+- The base pack must target the same Minecraft version as `pack.toml`.
+
+Other launchers ignore `brassworks.toml` and only see the packwiz part.
+
+Sharing an edited CurseForge or Modrinth instance from the launcher does this for you: it publishes only your changes as a packwiz pack plus a `brassworks.toml` that points at the pinned base version.
 
 ---
 
