@@ -8,10 +8,10 @@ rules = [
     (r"_aarch64\.AppImage$", ["linux-aarch64", "linux-aarch64-appimage"]),
     (r"_arm64\.deb$", ["linux-aarch64-deb"]),
     (r"\.aarch64\.rpm$", ["linux-aarch64-rpm"]),
-    (r"_x64_en-US\.msi$", ["windows-x86_64", "windows-x86_64-msi"]),
-    (r"_x64-setup\.exe$", ["windows-x86_64-nsis"]),
-    (r"_arm64_en-US\.msi$", ["windows-aarch64", "windows-aarch64-msi"]),
-    (r"_arm64-setup\.exe$", ["windows-aarch64-nsis"]),
+    (r"_x64_en-US\.msi$", ["windows-x86_64-msi"]),
+    (r"_x64-setup\.exe$", ["windows-x86_64", "windows-x86_64-nsis"]),
+    (r"_arm64_en-US\.msi$", ["windows-aarch64-msi"]),
+    (r"_arm64-setup\.exe$", ["windows-aarch64", "windows-aarch64-nsis"]),
     (r"_universal\.app\.tar\.gz$", ["darwin-aarch64", "darwin-x86_64", "darwin-aarch64-app", "darwin-x86_64-app"]),
 ]
 
