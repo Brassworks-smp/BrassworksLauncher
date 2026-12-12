@@ -647,6 +647,10 @@ impl Launcher {
                 ))
             }
         };
+        if !net::reachable("https://login.live.com") {
+            eprintln!("Microsoft is unreachable, using the saved session offline");
+            return Ok(acc);
+        }
         const ATTEMPTS: usize = 3;
         for attempt in 0..ATTEMPTS {
             match acc.request_refresh() {
@@ -677,9 +681,8 @@ impl Launcher {
                     ));
                 }
                 Err(e) => {
-                    return Err(CoreError::Auth(format!(
-                        "Couldn't reach Microsoft to refresh your session after {ATTEMPTS} attempts ({e}). Check your connection and try again."
-                    )));
+                    eprintln!("Couldn't refresh the Microsoft session ({e}), using the saved one");
+                    return Ok(acc);
                 }
             }
         }
