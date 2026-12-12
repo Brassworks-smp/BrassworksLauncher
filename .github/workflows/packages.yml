@@ -168,7 +168,7 @@ jobs:
             -m "Brassworks <omarahmedmsalem@gmail.com>" \
             -H "https://brassworks.opnsoc.org/launcher" \
             -l "GPL-3.0-or-later" \
-            -D "webkit2gtk>=0 gtk+3>=0 libayatana-appindicator>=0 libseccomp>=0 bubblewrap>=0 xdg-dbus-proxy>=0" \
+            -D "libwebkit2gtk41>=0 gtk+3>=0 libayatana-appindicator>=0 libseccomp>=0 bubblewrap>=0 xdg-dbus-proxy>=0" \
             "$PKGROOT"
       - name: Install and check libraries resolve
         run: |
