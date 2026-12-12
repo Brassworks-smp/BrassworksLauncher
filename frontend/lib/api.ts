@@ -139,6 +139,17 @@ export const addOfflineAccount = (username: string): Promise<AccountStore> =>
   invoke("add_offline_account", { username });
 export const clearMsLoginCookies = (): Promise<void> =>
   invoke("clear_ms_login_cookies");
+export interface BasePack {
+  source: "curseforge" | "modrinth";
+  project: string;
+  version: string;
+  name?: string | null;
+  remove: string[];
+}
+
+export const instanceBasePack = (instanceId: string): Promise<BasePack | null> =>
+  invoke("instance_base_pack", { instanceId });
+
 export const decoupleModpack = (instanceId: string): Promise<Instance> =>
   invoke("decouple_modpack", { instanceId });
 

@@ -962,6 +962,11 @@ function ModpackCard({
   const [forking, setForking] = useState(false);
   
   const [flavorGroups, setFlavorGroups] = useState<FlavorGroup[] | "loading" | null>(null);
+  const [basePack, setBasePack] = useState<api.BasePack | null>(null);
+  useEffect(() => {
+    if (pack.kind !== "packwiz") return;
+    api.instanceBasePack(id).then(setBasePack).catch(() => {});
+  }, [id, pack.kind, modStatus?.installed_version]);
   const currentVersion =
     pack.kind === "modrinth"
       ? pack.version_id
@@ -986,6 +991,12 @@ function ModpackCard({
       <Row label={t("instanceSettings.modpack.installedVersion")} value={modStatus?.installed_version ?? "-"} />
       {isPackwiz && (
         <Row label={t("instanceSettings.modpack.latestVersion")} value={modStatus?.latest_version || "-"} />
+      )}
+      {basePack && (
+        <Row
+          label={t("instanceSettings.modpack.basePack")}
+          value={`${basePack.name || basePack.project} · ${basePack.source === "curseforge" ? "CurseForge" : "Modrinth"} ${basePack.version}`}
+        />
       )}
       <Row label={t("instanceSettings.modpack.minecraft")} value={instance.minecraft_version} />
       <Row
