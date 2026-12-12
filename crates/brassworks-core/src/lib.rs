@@ -162,6 +162,27 @@ pub struct PackwizPackInfo {
     pub base: Option<packs::layered::BasePack>,
 }
 
+fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> Result<()> {
+    const SKIP: &[&str] = &["logs", "crash-reports", ".cache", "trash"];
+    std::fs::create_dir_all(to).map_err(|e| CoreError::io(to, e))?;
+    let read = std::fs::read_dir(from).map_err(|e| CoreError::io(from, e))?;
+    for entry in read.flatten() {
+        let name = entry.file_name();
+        let src = entry.path();
+        let dest = to.join(&name);
+        let Ok(kind) = entry.file_type() else { continue };
+        if kind.is_dir() {
+            if SKIP.iter().any(|s| name == *s) {
+                continue;
+            }
+            copy_tree(&src, &dest)?;
+        } else if kind.is_file() {
+            std::fs::copy(&src, &dest).map_err(|e| CoreError::io(&src, e))?;
+        }
+    }
+    Ok(())
+}
+
 fn clean_share(mut s: PackwizShare) -> Result<PackwizShare> {
     let opt = |v: Option<String>| v.map(|x| x.trim().to_string()).filter(|x| !x.is_empty());
     s.pack_url = s.pack_url.trim().to_string();
@@ -963,6 +984,49 @@ impl Launcher {
         self.modpack_for(instance_id).reinstall_loader()
     }
 
+
+    pub fn duplicate_instance(&self, instance_id: &str, name: Option<String>) -> Result<Instance> {
+        let src = self.instances().get(instance_id)?;
+        let name = name
+            .map(|n| n.trim().to_string())
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| format!("{} (copy)", src.name));
+        let id = self.instances().unique_id(&name);
+        let from = self.paths.instance_dir(&src.id);
+        let to = self.paths.instance_dir(&id);
+        let tmp = self.paths.instance_dir(&format!(".{id}.partial"));
+        let _ = std::fs::remove_dir_all(&tmp);
+        if let Err(e) = copy_tree(&from, &tmp) {
+            let _ = std::fs::remove_dir_all(&tmp);
+            return Err(e);
+        }
+        std::fs::rename(&tmp, &to).map_err(|e| {
+            let _ = std::fs::remove_dir_all(&tmp);
+            CoreError::io(&to, e)
+        })?;
+        let from_str = from.to_string_lossy().to_string();
+        let to_str = to.to_string_lossy().to_string();
+        let rebase = |p: Option<String>| p.map(|p| p.replace(&from_str, &to_str));
+        let mut inst = src.clone();
+        inst.id = id;
+        inst.name = name;
+        inst.featured = false;
+        inst.pinned = false;
+        inst.share = None;
+        inst.modpack_locked = false;
+        inst.folder_id = src.folder_id.clone();
+        inst.created_at = chrono::Utc::now();
+        inst.last_played = None;
+        inst.playtime_seconds = 0;
+        inst.icon = rebase(src.icon.clone());
+        inst.banner = rebase(src.banner.clone());
+        inst.logo = rebase(src.logo.clone());
+        if let Err(e) = inst.save(&self.paths) {
+            let _ = std::fs::remove_dir_all(&to);
+            return Err(e);
+        }
+        Ok(inst)
+    }
 
     pub fn base_pack(&self, instance_id: &str) -> Option<packs::layered::BasePack> {
         self.modpack_for(instance_id).local_base_spec().map(|s| s.base)

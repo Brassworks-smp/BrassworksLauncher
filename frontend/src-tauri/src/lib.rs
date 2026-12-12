@@ -540,6 +540,7 @@ pub fn run() {
             commands::start_microsoft_login,
             commands::decouple_modpack,
             commands::instance_base_pack,
+            commands::duplicate_instance,
             commands::packwiz_pack_info,
             commands::packwiz_share_link,
             commands::save_packwiz_share,

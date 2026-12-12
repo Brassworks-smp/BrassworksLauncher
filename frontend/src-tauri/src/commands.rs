@@ -2859,6 +2859,23 @@ pub(crate) async fn save_packwiz_share(
 }
 
 #[tauri::command]
+pub(crate) async fn duplicate_instance(
+    state: State<'_, AppState>,
+    instance_id: String,
+    name: Option<String>,
+) -> CmdResult<Instance> {
+    if state.cancels.lock().map(|m| m.contains_key(&instance_id)).unwrap_or(false) {
+        return Err("This instance is busy, wait for the current task to finish".to_string());
+    }
+    let launcher = state.launcher.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        launcher.duplicate_instance(&instance_id, name).map_err(err)
+    })
+    .await
+    .map_err(err)?
+}
+
+#[tauri::command]
 pub(crate) fn instance_base_pack(
     state: State<AppState>,
     instance_id: String,
