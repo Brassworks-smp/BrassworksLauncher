@@ -21,6 +21,15 @@ import { useT } from "@/lib/i18n";
 import type { SkinProfile, SkinCape, SavedSkin } from "@/lib/types";
 
 
+function pngDataUrl(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return `data:image/png;base64,${btoa(bin)}`;
+}
+
 type Blueprint = { name: string; texture: string; model?: string };
 type BlueprintSection = { header: string; skins: Blueprint[] };
 type BlueprintConfig = { sections: BlueprintSection[] };
@@ -501,7 +510,7 @@ export function SkinView({
         name: f.name.replace(/\.[^.]+$/, ""),
         model: "classic",
         capeId: null,
-        previewUrl: URL.createObjectURL(f),
+        previewUrl: pngDataUrl(buf),
         texture: { data: Array.from(new Uint8Array(buf)) },
       });
     }
@@ -904,7 +913,7 @@ function PresetEditor({
     if (!file) return;
     const buf = await file.arrayBuffer();
     setNewBytes(Array.from(new Uint8Array(buf)));
-    setPreviewUrl(URL.createObjectURL(file));
+    setPreviewUrl(pngDataUrl(buf));
   };
 
   const persist = async (): Promise<SavedSkin> => {
