@@ -432,7 +432,22 @@ impl Instance {
         let file = paths.instance_config(&self.id);
         let json = serde_json::to_vec_pretty(self)
             .map_err(|e| CoreError::serde(file.display().to_string(), e))?;
-        std::fs::write(&file, json).map_err(|e| CoreError::io(&file, e))
+        let tmp = file.with_extension("json.tmp");
+        std::fs::write(&tmp, json).map_err(|e| CoreError::io(&tmp, e))?;
+        let mut tries = 0;
+        loop {
+            match std::fs::rename(&tmp, &file) {
+                Ok(()) => return Ok(()),
+                Err(_) if tries < 20 => {
+                    tries += 1;
+                    std::thread::sleep(std::time::Duration::from_millis(25));
+                }
+                Err(e) => {
+                    let _ = std::fs::remove_file(&tmp);
+                    return Err(CoreError::io(&file, e));
+                }
+            }
+        }
     }
 }
 
