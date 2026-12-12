@@ -334,7 +334,7 @@ impl<'a> Modpack<'a> {
         }
     }
 
-    fn manifest(&self) -> Result<Manifest> {
+    pub(crate) fn manifest(&self) -> Result<Manifest> {
         Ok(Manifest::load(&self.paths.modpack_manifest(&self.instance_id))?)
     }
 

@@ -705,6 +705,17 @@ fn sync_packwiz(
                         return Ok(None);
     }
 
+    if !crate::net::reachable(_pack_url) {
+        let installed = modpack.manifest().ok().filter(|m| !m.pack_version.is_empty());
+        return match installed {
+            Some(manifest) => {
+                (on_progress)(LaunchProgress::new(instance_id, LaunchStage::CheckingUpdates, "No internet connection, launching the installed version"));
+                Ok(if unlocked { None } else { manifest.neoforge_version })
+            }
+            None => Err(CoreError::Modpack("No internet connection. The modpack has to be downloaded once before it can be played offline.".into())),
+        };
+    }
+
     (on_progress)(LaunchProgress::new(
         instance_id,
         LaunchStage::CheckingUpdates,

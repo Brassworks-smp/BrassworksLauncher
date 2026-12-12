@@ -68,6 +68,7 @@ impl Installer {
     pub fn new() -> Self {
         let client = reqwest::blocking::Client::builder()
             .user_agent("BrassworksLauncher/0.1 (+https://github.com/brassworks)")
+            .connect_timeout(std::time::Duration::from_secs(8))
             .timeout(std::time::Duration::from_secs(120))
             .build()
             .expect("build reqwest client");

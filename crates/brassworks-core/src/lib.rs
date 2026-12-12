@@ -17,6 +17,7 @@ pub mod error;
 pub mod export;
 pub mod featured;
 pub mod appimage;
+pub mod net;
 pub mod sandbox;
 pub mod forge;
 pub mod global_files;
@@ -874,6 +875,9 @@ impl Launcher {
             PackSource::Packwiz { url, .. } => url.clone(),
             _ => return,
         };
+        if !net::reachable(&url) {
+            return;
+        }
         let Ok(pack) = packwiz::Installer::new().fetch_pack(&url) else {
             return;
         };
