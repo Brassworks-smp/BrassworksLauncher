@@ -273,7 +273,11 @@
     "newFolderDots": "New folder…",
     "launcherDefault": "Launcher default",
     "share": "Share with friends",
-    "viewAll": "View all ({count})"
+    "viewAll": "View all ({count})",
+    "duplicate": "Duplicate",
+    "editableCopy": "Make an editable copy",
+    "duplicating": "Copying instance…",
+    "duplicated": "Created {name}"
   },
   "theme": {
     "matchSystem": "Match system",
@@ -922,6 +926,10 @@
       "on": "On",
       "off": "Off",
       "unavailable": "Sandboxing isn't available on this system: {reason}"
+    },
+    "copy": {
+      "title": "Editable copy",
+      "desc": "Featured packs stay managed by Brassworks. Make a normal copy with the same mods, configs and worlds that you can change freely, decouple, or share."
     }
   },
   "exportContent": {

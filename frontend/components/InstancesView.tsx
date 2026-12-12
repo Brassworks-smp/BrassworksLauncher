@@ -31,6 +31,7 @@ import {
   Share2,
   Github,
   DownloadCloud,
+  Copy,
 } from "lucide-react";
 import * as api from "@/lib/api";
 import { useT } from "@/lib/i18n";
@@ -249,6 +250,7 @@ export function InstancesView({
   onSaveInstance,
   onPlay,
   onDelete,
+  onDuplicate,
   embedded,
 }: {
   instances: Instance[];
@@ -270,6 +272,7 @@ export function InstancesView({
   onSaveInstance: (instance: Instance) => void;
   onPlay?: (id: string) => void;
   onDelete?: (id: string) => void;
+  onDuplicate?: (id: string) => void;
   embedded?: boolean;
 }) {
   const tr = useT();
@@ -367,6 +370,7 @@ export function InstancesView({
       onDragStateChange={setDraggingFrom}
       onPlay={onPlay ? () => onPlay(i.id) : undefined}
       onDelete={onDelete ? () => onDelete(i.id) : undefined}
+      onDuplicate={onDuplicate ? () => onDuplicate(i.id) : undefined}
       onExport={() => setExportTarget(i)}
       onShare={
         !i.modpack_locked && !i.featured ? () => setShareTarget(i) : undefined
@@ -889,6 +893,7 @@ export function InstanceCard({
   onDragStateChange,
   onPlay,
   onDelete,
+  onDuplicate,
   onExport,
   onShare,
   accent,
@@ -911,6 +916,7 @@ export function InstanceCard({
   onDragStateChange?: (from: string | null | undefined) => void;
   onPlay?: () => void;
   onDelete?: () => void;
+  onDuplicate?: () => void;
   onExport?: () => void;
   onShare?: () => void;
   accent?: string;
@@ -1188,6 +1194,12 @@ export function InstanceCard({
                 className={instance.pinned ? "fill-current text-brass-300" : "text-ink-600"}
               />
               {instance.pinned ? tr("instances.unpin") : tr("instances.pin")}
+            </button>
+          )}
+          {onDuplicate && (
+            <button onClick={run(onDuplicate)} className={item}>
+              <Copy size={12} className="text-ink-600" />
+              {instance.featured ? tr("instances.editableCopy") : tr("instances.duplicate")}
             </button>
           )}
           {onShare && (

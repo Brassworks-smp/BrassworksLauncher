@@ -166,6 +166,9 @@ export interface BasePack {
 export const instanceBasePack = (instanceId: string): Promise<BasePack | null> =>
   invoke("instance_base_pack", { instanceId });
 
+export const duplicateInstance = (instanceId: string, name?: string): Promise<Instance> =>
+  invoke("duplicate_instance", { instanceId, name: name ?? null });
+
 export const decoupleModpack = (instanceId: string): Promise<Instance> =>
   invoke("decouple_modpack", { instanceId });
 

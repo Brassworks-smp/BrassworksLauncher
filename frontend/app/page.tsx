@@ -893,6 +893,22 @@ export default function Home() {
     }
   }, []);
 
+  const handleDuplicateInstance = useCallback(
+    (id: string) => {
+      toast(tr("instances.duplicating"), "info");
+      api
+        .duplicateInstance(id)
+        .then(async (inst) => {
+          await refreshInstances();
+          toast(tr("instances.duplicated", { name: inst.name }), "success");
+          setGearId(inst.id);
+          setView("instance-settings");
+        })
+        .catch((e) => setError(String(e)));
+    },
+    [refreshInstances, tr],
+  );
+
   const handleDeleteInstance = useCallback(
     (id: string) => {
       api
@@ -1229,6 +1245,7 @@ export default function Home() {
           }}
           onPlay={(id) => void launchNow(id)}
           onDelete={handleDeleteInstance}
+          onDuplicate={handleDuplicateInstance}
         />
       )}
 
@@ -1358,6 +1375,7 @@ export default function Home() {
           onBack={() => setView(advancedMode ? "play" : "instances")}
           onSaveInstance={onSaveInstance}
           onRefresh={() => void refreshInstances()}
+          onDuplicate={handleDuplicateInstance}
           onDeleted={(id) => {
             refreshInstances().then((list) => {
               if (selectedId === id) {

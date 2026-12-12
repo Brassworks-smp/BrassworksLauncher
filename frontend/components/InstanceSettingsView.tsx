@@ -166,6 +166,7 @@ export function InstanceSettingsView({
   onBack,
   onSaveInstance,
   onDeleted,
+  onDuplicate,
   onError,
   onCheckUpdates,
   onRefresh,
@@ -181,6 +182,7 @@ export function InstanceSettingsView({
   onBack: () => void;
   onSaveInstance: (i: Instance) => void;
   onDeleted: (id: string) => void;
+  onDuplicate?: (id: string) => void;
   onError: (e: string) => void;
   onCheckUpdates: () => void;
   onRefresh: () => void;
@@ -797,6 +799,15 @@ export function InstanceSettingsView({
           )}
 
           <IntegrationsCard instance={instance} onSave={onSaveInstance} />
+
+          {instance.featured && onDuplicate && (
+            <Card title={t("instanceSettings.copy.title")} icon={<Copy size={14} />}>
+              <p className="text-xs text-ink-600">{t("instanceSettings.copy.desc")}</p>
+              <ActionButton icon={<Copy size={15} />} onClick={() => onDuplicate(instance.id)}>
+                {t("instances.editableCopy")}
+              </ActionButton>
+            </Card>
+          )}
 
           {!instance.featured && (
             <Card title={t("instanceSettings.danger.title")} icon={<Trash2 size={14} />}>
