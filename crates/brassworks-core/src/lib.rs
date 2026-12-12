@@ -383,6 +383,8 @@ impl Launcher {
     pub fn bootstrap(&self) -> Result<()> {
         packwiz::github::set_state_file(self.paths.root().join("github-budget.json"));
         featured::load_cache(&self.paths.root().join("featured-cache.json"));
+        let instances = self.instances();
+        std::thread::spawn(move || instances.empty_trash());
         self.instances().ensure_featured()
     }
 

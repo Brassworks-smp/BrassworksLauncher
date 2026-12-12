@@ -559,10 +559,28 @@ impl InstanceManager {
             ));
         }
         let dir = self.paths.instance_dir(id);
-        if dir.exists() {
-            std::fs::remove_dir_all(&dir).map_err(|e| CoreError::io(&dir, e))?;
+        if !dir.exists() {
+            return Ok(());
         }
+        let trash_root = self.paths.root().join("trash");
+        std::fs::create_dir_all(&trash_root).map_err(|e| CoreError::io(&trash_root, e))?;
+        let trash = trash_root.join(format!("{id}-{}", Utc::now().timestamp_millis()));
+        std::fs::rename(&dir, &trash).map_err(|e| {
+            CoreError::Modpack(format!(
+                "Couldn't delete the instance, a file in it is in use. Close the game and anything using its folder, then try again ({e})"
+            ))
+        })?;
+        let _ = std::fs::remove_dir_all(&trash);
         Ok(())
+    }
+
+    pub fn empty_trash(&self) {
+        let trash_root = self.paths.root().join("trash");
+        if let Ok(read) = std::fs::read_dir(&trash_root) {
+            for entry in read.flatten() {
+                let _ = std::fs::remove_dir_all(entry.path());
+            }
+        }
     }
 
     pub fn ensure_featured(&self) -> Result<()> {

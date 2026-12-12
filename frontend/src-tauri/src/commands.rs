@@ -287,6 +287,9 @@ pub(crate) fn launch(
         if running.contains(&instance_id) {
             return Err(format!("'{instance_id}' is already running"));
         }
+        if state.cancels.lock().map(|c| c.contains_key(&instance_id)).unwrap_or(false) {
+            return Err("This instance is busy, wait for the current task to finish".to_string());
+        }
         running.insert(instance_id.clone());
     }
 
@@ -505,24 +508,28 @@ pub(crate) async fn modpack_status(
 
 #[tauri::command]
 pub(crate) fn sync_modpack(app: AppHandle, state: State<AppState>, instance_id: String) -> CmdResult<()> {
+    state.ensure_idle(&instance_id)?;
     spawn_modpack_op(app, &state, instance_id, ModpackOp::Sync);
     Ok(())
 }
 
 #[tauri::command]
 pub(crate) fn repair_modpack(app: AppHandle, state: State<AppState>, instance_id: String) -> CmdResult<()> {
+    state.ensure_idle(&instance_id)?;
     spawn_modpack_op(app, &state, instance_id, ModpackOp::Repair);
     Ok(())
 }
 
 #[tauri::command]
 pub(crate) fn reinstall_modpack(app: AppHandle, state: State<AppState>, instance_id: String) -> CmdResult<()> {
+    state.ensure_idle(&instance_id)?;
     spawn_modpack_op(app, &state, instance_id, ModpackOp::Reinstall);
     Ok(())
 }
 
 #[tauri::command]
 pub(crate) fn reinstall_loader(state: State<AppState>, instance_id: String) -> CmdResult<()> {
+    state.ensure_idle(&instance_id)?;
     state.launcher.reinstall_loader(&instance_id).map_err(err)
 }
 
@@ -1398,8 +1405,12 @@ pub(crate) async fn get_playercount(
 
 
 #[tauri::command]
-pub(crate) fn delete_instance(state: State<AppState>, instance_id: String) -> CmdResult<()> {
-    state.launcher.delete_instance(&instance_id).map_err(err)
+pub(crate) async fn delete_instance(state: State<'_, AppState>, instance_id: String) -> CmdResult<()> {
+    state.ensure_idle(&instance_id)?;
+    let launcher = state.launcher.clone();
+    tauri::async_runtime::spawn_blocking(move || launcher.delete_instance(&instance_id).map_err(err))
+        .await
+        .map_err(err)?
 }
 
 #[tauri::command]
@@ -2139,6 +2150,7 @@ pub(crate) fn update_modpack(
     instance_id: String,
     version_id: Option<String>,
 ) -> CmdResult<()> {
+    state.ensure_idle(&instance_id)?;
     let launcher = state.launcher.clone();
     let id = instance_id.clone();
     let cancel_flag = state.arm_cancel(&id);
@@ -2374,12 +2386,16 @@ pub(crate) fn world_icon(
 }
 
 #[tauri::command]
-pub(crate) fn delete_world(
-    state: State<AppState>,
+pub(crate) async fn delete_world(
+    state: State<'_, AppState>,
     instance_id: String,
     folder: String,
 ) -> CmdResult<()> {
-    state.launcher.delete_world(&instance_id, &folder).map_err(err)
+    state.ensure_idle(&instance_id)?;
+    let launcher = state.launcher.clone();
+    tauri::async_runtime::spawn_blocking(move || launcher.delete_world(&instance_id, &folder).map_err(err))
+        .await
+        .map_err(err)?
 }
 
 #[tauri::command]
@@ -2741,6 +2757,7 @@ pub(crate) fn sync_from_shared(
     state: State<AppState>,
     instance_id: String,
 ) -> CmdResult<()> {
+    state.ensure_idle(&instance_id)?;
     spawn_modpack_op(app, &state, instance_id, ModpackOp::SyncShared);
     Ok(())
 }

@@ -27,6 +27,16 @@ impl AppState {
         }
         flag
     }
+
+    pub(crate) fn ensure_idle(&self, id: &str) -> CmdResult<()> {
+        if self.running.lock().map(|r| r.contains(id)).unwrap_or(false) {
+            return Err("Close the game before changing this instance".to_string());
+        }
+        if self.cancels.lock().map(|c| c.contains_key(id)).unwrap_or(false) {
+            return Err("This instance is busy, wait for the current task to finish".to_string());
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone, Serialize)]
