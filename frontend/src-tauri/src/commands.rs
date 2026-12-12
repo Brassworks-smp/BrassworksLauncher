@@ -1,4 +1,5 @@
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use brassworks_core::{
@@ -1803,9 +1804,13 @@ pub(crate) fn install_modpack(
     optional: Option<Vec<String>>,
     manual_mods: Option<Vec<brassworks_core::packs::ManualPick>>,
 ) -> CmdResult<()> {
+    if state.cancels.lock().map(|c| c.contains_key("__install__")).unwrap_or(false) {
+        return Err("Another modpack is still installing, wait for it to finish".to_string());
+    }
     let launcher = state.launcher.clone();
     let cancel_flag = state.arm_cancel("__install__");
     let cancels = state.cancels.clone();
+    let created_id: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
     std::thread::spawn(move || {
         let progress_app = app.clone();
         let mut sink =
@@ -1815,8 +1820,15 @@ pub(crate) fn install_modpack(
             move || flag.load(Ordering::Relaxed)
         };
         let started_app = app.clone();
+        let busy = (cancels.clone(), cancel_flag.clone(), created_id.clone());
         let mut on_created =
             move |inst: &Instance| {
+                if let Ok(mut map) = busy.0.lock() {
+                    map.insert(inst.id.clone(), busy.1.clone());
+                }
+                if let Ok(mut id) = busy.2.lock() {
+                    *id = Some(inst.id.clone());
+                }
                 let _ = started_app.emit("pack://started", inst);
             };
         let result = launcher.install_modpack(
@@ -1832,6 +1844,9 @@ pub(crate) fn install_modpack(
         );
         if let Ok(mut map) = cancels.lock() {
             map.remove("__install__");
+            if let Some(id) = created_id.lock().ok().and_then(|mut id| id.take()) {
+                map.remove(&id);
+            }
         }
         let done = match result {
             Ok(instance) => PackDone {
@@ -1865,9 +1880,13 @@ pub(crate) fn install_modpack_file(
     optional: Option<Vec<String>>,
     manual_mods: Option<Vec<brassworks_core::packs::ManualPick>>,
 ) -> CmdResult<()> {
+    if state.cancels.lock().map(|c| c.contains_key("__install__")).unwrap_or(false) {
+        return Err("Another modpack is still installing, wait for it to finish".to_string());
+    }
     let launcher = state.launcher.clone();
     let cancel_flag = state.arm_cancel("__install__");
     let cancels = state.cancels.clone();
+    let created_id: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
     std::thread::spawn(move || {
         let progress_app = app.clone();
         let mut sink = move |sp: SyncProgress| {
@@ -1878,7 +1897,14 @@ pub(crate) fn install_modpack_file(
             move || flag.load(Ordering::Relaxed)
         };
         let started_app = app.clone();
+        let busy = (cancels.clone(), cancel_flag.clone(), created_id.clone());
         let mut on_created = move |inst: &Instance| {
+            if let Ok(mut map) = busy.0.lock() {
+                map.insert(inst.id.clone(), busy.1.clone());
+            }
+            if let Ok(mut id) = busy.2.lock() {
+                *id = Some(inst.id.clone());
+            }
             let _ = started_app.emit("pack://started", inst);
         };
         let result = launcher.install_modpack_file(
@@ -1893,6 +1919,9 @@ pub(crate) fn install_modpack_file(
         );
         if let Ok(mut map) = cancels.lock() {
             map.remove("__install__");
+            if let Some(id) = created_id.lock().ok().and_then(|mut id| id.take()) {
+                map.remove(&id);
+            }
         }
         let done = match result {
             Ok(instance) => PackDone {
