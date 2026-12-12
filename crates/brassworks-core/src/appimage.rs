@@ -1,3 +1,5 @@
+#![cfg_attr(not(target_os = "linux"), allow(dead_code))]
+
 use std::path::{Path, PathBuf};
 
 pub const ORIG_PRELOAD_VAR: &str = "BRASSWORKS_ORIG_LD_PRELOAD";
