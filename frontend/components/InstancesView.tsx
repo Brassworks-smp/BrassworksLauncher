@@ -1369,9 +1369,9 @@ export function InstanceCard({
             {running ? (
               <span
                 title={tr("instances.running")}
-                className="flex items-center gap-1 rounded-md border border-patina-500/40 bg-patina-500/10 px-1.5 py-0.5 text-[10px] text-patina-300"
+                className="flex items-center gap-1 rounded-md border border-brass-500/30 bg-ink-900/70 px-1.5 py-0.5 text-[10px] text-gray-100"
               >
-                <Circle size={8} className="animate-pulse fill-current" /> {tr("instances.running")}
+                <Circle size={8} className="animate-pulse fill-current text-brass-400" /> {tr("instances.running")}
               </span>
             ) : selected ? (
               <span

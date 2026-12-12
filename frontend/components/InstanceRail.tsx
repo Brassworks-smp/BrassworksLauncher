@@ -210,7 +210,7 @@ export function InstanceRail({
             title={!canPlay ? tr("play.signInToPlay") : undefined}
             className={`font-mc flex h-9 w-full items-center justify-center gap-2 rounded-lg text-sm tracking-wide transition disabled:cursor-not-allowed disabled:opacity-40 ${
               selectedRunning
-                ? "border border-patina-500/40 bg-patina-500/10 text-patina-300 hover:border-red-500/50 hover:bg-red-500/10 hover:text-red-300"
+                ? "border border-brass-500/30 bg-ink-900/60 text-gray-100 hover:border-red-500/50 hover:bg-red-500/10 hover:text-red-300"
                 : "brass-btn bg-brass-500 text-ink-950 hover:bg-brass-400"
             }`}
           >

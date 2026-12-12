@@ -314,13 +314,13 @@ export function Sidebar({
 
       <div className="mt-auto no-drag flex flex-col gap-2 border-t border-edge/60 pt-3">
         {running && (
-          <div className="rise rounded-lg border border-patina-500/30 bg-patina-500/10 p-2.5">
+          <div className="rise rounded-lg border border-brass-500/25 bg-ink-900/60 p-2.5 shadow-[inset_0_0_20px_-12px_var(--color-brass-500)]">
             <div className="mb-2 flex items-center gap-2 px-0.5">
               <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-patina-400 opacity-75" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-patina-400" />
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brass-400 opacity-60" />
+                <span className="relative inline-flex h-2 w-2 rounded-full bg-brass-400" />
               </span>
-              <span className="font-mc text-[11px] tracking-wide text-patina-300">
+              <span className="font-mc text-[11px] tracking-wide text-gray-100">
                 {t("sidebar.gameRunning")}
               </span>
             </div>

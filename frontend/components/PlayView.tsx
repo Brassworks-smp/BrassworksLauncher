@@ -1029,10 +1029,10 @@ function MainButton({
     return (
       <button
         onClick={onStop}
-        className={`group font-mc tracking-wide flex w-full min-w-0 items-center justify-center ${gap} rounded-lg border border-patina-500/40 bg-patina-500/10 ${text} ${h} text-patina-400 transition-all hover:border-red-500/50 hover:bg-red-500/10 hover:text-red-300`}
+        className={`group font-mc tracking-wide flex w-full min-w-0 items-center justify-center ${gap} rounded-lg border border-brass-500/30 bg-ink-900/60 ${text} ${h} text-gray-100 shadow-[inset_0_0_24px_-12px_var(--color-brass-500)] transition-all hover:border-red-500/50 hover:bg-red-500/10 hover:text-red-300 hover:shadow-none`}
       >
         <span className="inline-flex min-w-0 items-center gap-2 group-hover:hidden">
-          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-patina-400 animate-pulse" />
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-brass-400 shadow-[0_0_10px_var(--color-brass-400)] animate-pulse" />
           <span className="truncate">{t("sidebar.gameRunning")}</span>
         </span>
         <span className="hidden items-center gap-2 group-hover:inline-flex">
