@@ -539,6 +539,7 @@ pub fn run() {
             commands::clear_ms_login_cookies,
             commands::start_microsoft_login,
             commands::decouple_modpack,
+            commands::instance_base_pack,
             commands::cancel_microsoft_login,
             commands::get_running,
             commands::launch,

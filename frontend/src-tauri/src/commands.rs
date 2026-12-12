@@ -2832,6 +2832,14 @@ pub(crate) async fn share_pending_changes(
 }
 
 #[tauri::command]
+pub(crate) fn instance_base_pack(
+    state: State<AppState>,
+    instance_id: String,
+) -> Option<brassworks_core::packs::layered::BasePack> {
+    state.launcher.base_pack(&instance_id)
+}
+
+#[tauri::command]
 pub(crate) async fn share_link(
     state: State<'_, AppState>,
     instance_id: String,

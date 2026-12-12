@@ -927,6 +927,10 @@ impl Launcher {
     }
 
 
+    pub fn base_pack(&self, instance_id: &str) -> Option<packs::layered::BasePack> {
+        self.modpack_for(instance_id).local_base_spec().map(|s| s.base)
+    }
+
     pub fn decouple_modpack(&self, instance_id: &str) -> Result<Instance> {
         let mut instance = self.instances().get(instance_id)?;
         if instance.featured {
