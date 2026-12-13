@@ -1,3 +1,38 @@
+# 0.11.0
+
+## Modpacks
+
+- Packwiz packs can now be built on top of a pinned CurseForge or Modrinth modpack. Add a `brassworks.toml` next to `pack.toml` naming the base pack and version, and the launcher installs the base first and your packwiz pack on top. Packwiz always wins: its files replace base files at the same path, its mods replace base mods from the same project, and a `remove` list drops base files you don't want. Other launchers just see the packwiz part.
+- Sharing an edited CurseForge or Modrinth instance now publishes only your changes, layered over the original pack, instead of rehosting the whole thing.
+- Added **Decouple from modpack** in Instance Settings. It turns a modpack instance into a normal one: your mods, configs and worlds stay, updates stop, and every setting unlocks.
+- Added **Duplicate** to the instance menu. Featured packs get **Make an editable copy**, giving you a normal instance with the same content that you can change freely.
+- Modpack versions picked at install are now kept instead of being updated to the latest on the next sync.
+- Two modpack installs can no longer run at once, and an instance can't be changed while it's running or busy with another task.
+- Pack files that point outside the game folder are now rejected.
+
+## Sharing
+
+- Added a **.packwiz generator** in Settings that makes `.packwiz` files and install links for any packwiz pack hosted online. It reads the name, author and icon from the pack, and can open an existing `.packwiz` file or link to edit it.
+
+## Multiple games
+
+- Running several instances at once now has proper UI support. The sidebar lists every running game with its own logs and stop buttons, logs open for the right instance, and a crash in a game you're not looking at shows a notification naming it.
+
+## Updates
+
+- On Windows, launcher updates now install silently and restart the launcher, with no installer window. Installs from the setup.exe also update without a UAC prompt. MSI installs always ask for admin rights because Windows installs them for every user; install the setup.exe version once to get silent updates.
+
+## Fixes
+
+- Fixed the 3D skin preview staying invisible (only the cape showed) after picking a texture when adding a skin.
+- The game running banner now uses your accent colour.
+- Microsoft accounts can now play offline when the login servers can't be reached.
+- Closing the Microsoft login window now cancels the login instead of leaving it waiting in the background.
+- Discord status no longer resets while another game is still running.
+- Java runtimes are extracted atomically, so an interrupted download can't leave a broken runtime.
+- Settings and instance files are written atomically, and a corrupt settings file is set aside instead of breaking the launcher.
+- Deleting an instance no longer leaves half-deleted folders behind when files are locked.
+
 # 0.10.1
 
 ## Fixes
