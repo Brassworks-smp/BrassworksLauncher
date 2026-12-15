@@ -49,5 +49,28 @@
     "unsup_public_key": null,
     "modrinth_ids": [],
     "curseforge_ids": []
+  },
+  {
+    "id": "project-crowbar",
+    "name": "Project Crowbar",
+    "pack_url": "https://raw.githubusercontent.com/Project-Crowbar/Modpack/season4/pack.toml",
+    "icon": "https://avatars.githubusercontent.com/u/261279829?v=4",
+    "logo": "https://projectcrowbar.com/api/assets/prcb/title.png",
+    "banner": null,
+    "server": {
+      "name": "Project Crowbar",
+      "ip": "play.projectcrowbar.com"
+    },
+    "modrinth_server_id": null,
+    "news_url": null,
+    "playercount_url": null,
+    "locked_default": true,
+    "mc_version": "1.21.1",
+    "loader": "neoforge",
+    "loader_version": "21.1.268",
+    "unsup": false,
+    "unsup_public_key": null,
+    "modrinth_ids": [],
+    "curseforge_ids": []
   }
 ]
